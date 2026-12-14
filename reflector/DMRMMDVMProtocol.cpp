@@ -1240,7 +1240,7 @@ bool CDmrmmdvmProtocol::IsValidDvFramePacket(const CIp &Ip, const CBuffer &Buffe
 				OpenPendingCall(uiStreamId);
 			}
 			auto active = GetStream(uiStreamId, &Ip);
-			if (active && active->GetStreamId() == uiStreamId && active->GetModule() == 'A')
+			if (active && active->GetStreamId() == uiStreamId)
 			{
 				const auto owner = std::dynamic_pointer_cast<CDmrmmdvmClient>(active->GetOwnerClient());
 				const bool route = owner && owner->GetRawDmrId() == uiRptrId &&

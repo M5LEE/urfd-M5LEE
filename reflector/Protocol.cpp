@@ -224,10 +224,10 @@ void CProtocol::OnDvFramePacketIn(std::unique_ptr<CDvFramePacket> &Frame, const 
 			if ((proto == EProtocol::dextra || proto == EProtocol::dplus || proto == EProtocol::dcs ||
 				 proto == EProtocol::g3) &&
 				stream->IsOpen() && stream->GetStreamId() == Frame->GetStreamId() &&
-				stream->GetModule() == 'A' && stream->DprsReportable())
+				stream->DprsReportable())
 			{
 				const auto call = stream->GetUserCallsign().GetBase();
-				localFix(call.c_str(), 'A', !call.empty(), lat, lon, "DSTAR");
+				localFix(call.c_str(), stream->GetModule(), !call.empty(), lat, lon, "DSTAR", stream->FixGateway().c_str());
 			}
 			g_Reflector.GetUsers()->Location(stream->GetUserCallsign(), lat, lon);
 			g_Reflector.ReleaseUsers();

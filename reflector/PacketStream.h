@@ -83,14 +83,29 @@ public:
 	CCodecStream    *GetCodecStream(void) const     { return m_CodecStream.get(); }
 	// a D-Star frame's slow data, true with a new DPRS position
 	bool DprsReportable() const { return m_Dprs.Matches(GetUserCallsign().GetBase()); }
+	// Use the direct ingress on this stream, never a last-heard entry.
+	std::string FixGateway()
+	{
+		const auto owner = GetOwnerClient();
+		if (!owner || owner->IsPeer())
+			return "-";
+		const auto id = owner->GetCallsign().GetBase();
+		if (id.size() < 3 || id.size() > 8 || id == "N0CALL" ||
+			id.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != std::string::npos ||
+			id.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string::npos ||
+			id.find_first_of("0123456789") == std::string::npos)
+			return "-";
+		return id;
+	}
 	void DmrFix(uint32_t src, bool route, uint32_t raw, uint8_t seq, unsigned burst, const uint8_t *sync)
 	{
-		if (!IsOpen() || GetModule() != 'A' || IsEchoPlayback())
+		if (!IsOpen() || IsEchoPlayback())
 			return;
 		const auto user = GetUserCallsign();
 		const auto call = user.GetBase();
 		const bool valid = route && src > 0 && src <= 9999999 && user.GetDmrid() == src && !call.empty();
-		m_DmrGps.Feed(call.c_str(), valid, raw, seq, burst, sync);
+		m_DmrGps.Feed(call.c_str(), GetModule(), valid, raw, seq, burst, sync,
+		              burst == 4 ? FixGateway().c_str() : "-");
 	}
 	bool             DprsIn(const CDvFramePacket &frame, double &lat, double &lon) { return m_Dprs.Add(frame.GetDstarPacketId(), frame.GetDvData(), lat, lon); }
 	bool             HasCodecStream(void) const      { return m_CodecStream != nullptr; }

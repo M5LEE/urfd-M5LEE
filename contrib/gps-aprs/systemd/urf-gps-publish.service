@@ -1,0 +1,43 @@
+[Unit]
+Description=URFD live APRS-IS gateway (fresh eligible fixes only)
+ConditionPathExists=/var/lib/urf-gps/.private/aprs-login
+After=network-online.target urf-gps.socket
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=6
+[Service]
+Type=simple
+DynamicUser=yes
+User=urf-aprs-out
+EnvironmentFile=/etc/urf-gps/network.env
+ExecStart=/usr/bin/python3 -IBu /opt/urf-gps/publisher.py serve
+Restart=on-failure
+RestartSec=10
+RuntimeDirectory=urf-gps-publish
+RuntimeDirectoryMode=0755
+UMask=0077
+LoadCredential=aprs-login:/var/lib/urf-gps/.private/aprs-login
+BindReadOnlyPaths=/var/lib/urf-gps:/run/urf-gps-policy
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=64M
+TasksMax=8
+InaccessiblePaths=-/etc/urf-gps -/var/lib/urf-gps/.private -/run/urf-gps-policy/.private
+[Install]
+WantedBy=multi-user.target

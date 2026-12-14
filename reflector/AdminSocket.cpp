@@ -337,7 +337,7 @@ nlohmann::json CAdminSocket::HandleCommand(const nlohmann::json &cmd, const std:
 	if (!cmd.contains("token") || !cmd["token"].is_string() || !ValidateToken(cmd["token"]))
 		return {{"status", "error"}, {"code", "auth"}, {"message", "authentication required"}};
 
-	if (command == "aprs_get" || command == "aprs_save")
+	if (command == "aprs_get" || command == "aprs_save" || command == "aprs_login_save")
 		return AprsControl(cmd);
 
 	if (command == "tg_add")

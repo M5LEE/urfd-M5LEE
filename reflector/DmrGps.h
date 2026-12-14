@@ -16,7 +16,8 @@ class CDmrGps
         next = 0;
         lc = CDmrEmbeddedLC{};
     }
-    void Feed(const char *call, bool admitted, uint32_t rawId, uint8_t seq, unsigned n, const uint8_t *sync)
+    void Feed(const char *call, char module, bool admitted, uint32_t rawId, uint8_t seq, unsigned n, const uint8_t *sync,
+              const char *gateway)
     {
         if (!admitted || n < 1 || n > 4)
         {
@@ -52,6 +53,6 @@ class CDmrGps
             x -= 0x2000000;
         if (y & 0x800000)
             y -= 0x1000000;
-        localFix(call, 'A', true, 180.0 * y / 16777216.0, 360.0 * x / 33554432.0, "DMR");
+        localFix(call, module, true, 180.0 * y / 16777216.0, 360.0 * x / 33554432.0, "DMR", gateway);
     }
 };

@@ -13,11 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import urf_aprs as u
 
 
-def destination():
+def endpoint():
     host = os.getenv("APRS_HOST", "")
     port = int(os.getenv("APRS_PORT", "14580"))
     if not re.fullmatch("[A-Za-z0-9.-]{1,253}", host) or not 1 <= port <= 65535:
         raise ValueError("endpoint")
+    return host, port
+
+
+def destination():
+    host, port = endpoint()
     if not u.CALL.fullmatch(u.STATION):
         raise ValueError("test station required")
     return host, port
@@ -30,8 +35,9 @@ def ms():
     return time.monotonic_ns() // 1000000
 
 
-def login(s, code):
-    gateway = os.getenv("APRS_LOGIN", "")
+def login(s, code, gateway=None):
+    if gateway is None:
+        gateway = os.getenv("APRS_LOGIN", "")
     if not re.fullmatch(r"[A-Z0-9]{3,6}(?:-(?:[1-9]|1[0-5]))?", gateway):
         raise ValueError("login")
     if not re.fullmatch("[0-9]{1,5}", code):
@@ -69,7 +75,7 @@ def report(raw, cfg, end):
         )
     ):
         raise ValueError("scope")
-    if u.Gate().handle(raw, cfg, ms()) != "eligible":
+    if cfg.get("mode") != "monitor" or u.Gate().handle(raw, cfg, ms()) != "eligible":
         raise ValueError("gate")
     call, lat, lon, _, mode = raw.decode("ascii").split()
     line = u.packet(

@@ -31,14 +31,24 @@ SYMBOLS = ("/-", "/n", "/[", "/>", "/b", "/<")
 
 
 def inputs(d):
-    if not isinstance(d, dict) or d.get("mode") not in ("monitor", "off"):
+    if not isinstance(d, dict) or d.get("mode") not in ("monitor", "off", "live"):
+        raise ValueError()
+    modules = d.get("enabled_modules", "A")
+    if (
+        not isinstance(modules, str)
+        or not re.fullmatch("[A-Z]{0,26}", modules)
+        or modules != "".join(sorted(set(modules)))
+    ):
         raise ValueError()
     base = {"mode", "source"}
     text = base | {"description", "info"}
     labeled = text | {"labels"}
     if d.get("source") == "ysf" and set(d) in (base, text, labeled):
         return "1000"
-    if d.get("source") != "multi" or set(d) - {"symbol"} != labeled | {"inputs"}:
+    if d.get("source") != "multi" or set(d) - {
+        "symbol",
+        "enabled_modules",
+    } != labeled | {"inputs"}:
         raise ValueError()
     if d.get("symbol", "/-") not in SYMBOLS:
         raise ValueError()
@@ -48,7 +58,17 @@ def inputs(d):
     return mask
 
 
-def comment(d, origin="YSF"):
+def gateway_id(value):
+    if value in ("", "-", "N0CALL", "NOCALL", "UNKNOWN"):
+        return ""
+    if not re.fullmatch(r"(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{3,8}", value):
+        raise ValueError()
+    return value
+
+
+def comment(d, origin="YSF", module="A", gateway=""):
+    if not re.fullmatch("[A-Z]", module):
+        raise ValueError()
     if origin not in MODES:
         raise ValueError()
     mode, number = MODES[origin]
@@ -61,20 +81,46 @@ def comment(d, origin="YSF"):
     ):
         raise ValueError()
     mask = d.get("labels", "0000")
-    if not isinstance(mask, str) or not re.fullmatch("[01]{4}", mask):
+    if not isinstance(mask, str) or not re.fullmatch("[01]{4,5}", mask):
+        raise ValueError()
+    if (
+        len(mask) == 5
+        and ("enabled_modules" not in d or d.get("source") != "multi")
+        and "source" in d
+    ):
         raise ValueError()
     parts.append(
         " ".join(
             value
-            for bit, value in zip(mask, (REFLECTOR, "A", mode, number))
+            for bit, value in zip(mask, (REFLECTOR, module, mode, number))
             if bit == "1" and value
         )
     )
     text = " - ".join(p.strip(" ") for p in parts if p.strip(" "))
     if len(text) > 43 or re.search(
-        r"^(?:\d{3}/\d{3}|(?:PHG|DFS|RNG)\d{4})|/A=", text, re.IGNORECASE
+        r"^(?:\d{3}/\d{3}|(?:PHG|DFS|RNG)\d{4})|/A=", text, re.I
     ):
         raise ValueError()
+    gw = gateway_id(gateway)
+    if len(mask) == 5 and mask[4] == "1" and gw:
+        via = "via " + gw
+        full = " ".join(x for x in [text, via] if x)
+        if len(full) <= 43:
+            return full
+        # Only shorten the on-air comment, never stored settings or the gateway.
+        prefix = " ".join(x.strip() for x in parts[:2] if x.strip())
+        suffix = " ".join(x for x in [parts[2], via] if x)
+        if len(prefix + " " + suffix) > 43:
+            prefix = re.sub(" Network$", "", prefix, flags=re.I)
+        if len(prefix + " " + suffix) > 43:
+            suffix = " ".join(x for x in [parts[2], gw] if x)
+        prefix = prefix[: 42 - len(suffix)].rstrip()
+        result = " ".join(x for x in [prefix, suffix] if x)
+        if len(result) > 43 or re.search(
+            r"^(?:\d{3}/\d{3}|(?:PHG|DFS|RNG)\d{4})|/A=", result, re.I
+        ):
+            return text
+        return result
     return text
 
 
@@ -132,7 +178,7 @@ def peer_ok(sock, unit, directory):
     )
 
 
-def forward(data):
+def trial_forward(data):
     # Local opt-in listener only. Absent by default. Never buffer fixes.
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
@@ -144,8 +190,25 @@ def forward(data):
         pass
 
 
+PUBLISH = Path("/run/urf-gps-publish")
+
+
+def forward(data):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as s:
+            s.settimeout(0.45)
+            s.connect(str(PUBLISH / "input"))
+            if not peer_ok(s, "urf-gps-publish", PUBLISH):
+                return False
+            s.sendall(data)
+            return s.recv(1) == b"1"
+    except OSError:
+        return False
+
+
 class Gate:
     forward = None
+    publish = None
 
     def __init__(self):
         self.last = {}
@@ -163,6 +226,7 @@ class Gate:
             ),
             0,
         )
+        self.stats["by_module"] = {}
         self.stats["by_mode"] = dict.fromkeys(MODES, 0)
 
     def handle(self, data, cfg, now):
@@ -171,27 +235,39 @@ class Gate:
             return k
 
         try:
-            enabled = policy(cfg)["mode"] == "monitor"
+            enabled = policy(cfg)["mode"] in ("monitor", "live")
         except ValueError:
             enabled = False
         if not enabled:
             return count("off")
+        if cfg["mode"] == "live" and not cfg.get("enabled_modules"):
+            return count("denied")
         try:
             fields = data.decode("ascii").split(" ")
             if len(fields) == 4:
                 fields.append("YSF")  # previous private YSF-only producer
-            call, lat, lon, stamp, origin = fields
+            if len(fields) == 5:
+                fields.append("A")  # older module-A-only producers
+            if len(fields) == 6:
+                fields.append("-")
+            call, lat, lon, stamp, origin, module, gateway = fields
+            if not gateway:
+                raise ValueError()
+            if not re.fullmatch("[A-Z]", module):
+                raise ValueError()
+            if module not in cfg.get("enabled_modules", "A"):
+                return count("denied")
             if not 0 <= now - int(stamp) <= 5000 or not CALL.fullmatch(call):
                 raise ValueError()
             if origin not in MODES:
                 raise ValueError()
             if inputs(cfg)[tuple(MODES).index(origin)] != "1":
                 return count("denied")
-            packet(
+            line = packet(
                 call,
                 float(lat),
                 float(lon),
-                comment(cfg, origin),
+                comment(cfg, origin, module, gateway),
                 cfg.get("symbol", "/-"),
             )
         except (UnicodeError, ValueError, OverflowError):
@@ -209,17 +285,29 @@ class Gate:
                 return count("limited")
         if len(self.last) >= 2048 and call not in self.last:
             self.last.pop(next(iter(self.last)))
-        self.last[call] = (now, fingerprint)
         self.stats["last_eligible"] = int(time.time())
         count("eligible")
         self.stats["by_mode"][origin] += 1
-        if (
+        counts = self.stats["by_module"]
+        counts[module] = counts.get(module, 0) + 1
+        if cfg["mode"] == "live":
+            if (
+                data.count(b" ") not in (5, 6)
+                or not self.publish
+                or not self.publish(data)
+            ):
+                return count("failed")
+            count("sent")
+        elif (
             self.forward
             and call == STATION
             and origin == "YSF"
-            and data.count(b" ") == 4
+            and module == "A"
+            and len(data.split()) >= 5
         ):
-            self.forward(data)
+            # An explicitly armed, separate trial accepts only Module A YSF.
+            self.forward(b" ".join(data.split(b" ")[:5]))
+        self.last[call] = (now, fingerprint)
         return "eligible"
 
 
@@ -260,7 +348,8 @@ def run():
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
     sock.settimeout(2)
     gate = Gate()
-    gate.forward = forward
+    gate.forward = trial_forward
+    gate.publish = forward
     due = 0
     start = int(time.time())
     prior = None
@@ -277,7 +366,7 @@ def run():
                         gate.stats,
                         mode=cfg["mode"],
                         source=cfg["source"],
-                        locked=True,
+                        locked=cfg["mode"] != "live",
                         start=start,
                         updated=int(time.time()),
                     )

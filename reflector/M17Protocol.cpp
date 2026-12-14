@@ -106,10 +106,10 @@ void CM17Protocol::Task(void)
 					const auto *p = Buffer.data();
 					double lat, lon;
 					if (PeerModule == ' ' && st && st->IsOpen() && st->GetStreamId() == sid &&
-						st->GetModule() == 'A' && st->GetUserCallsign().HasSameCallsign(my) &&
+						st->GetUserCallsign().HasSameCallsign(my) &&
 						Buffer.size() == 54 && m17crc.CalcCRC(p, 52) == ((p[52] << 8) | p[53]) &&
 						CM17Packet::GnssPosition(Frame->GetNonce(), lat, lon))
-						localFix(my.GetBase().c_str(), 'A', true, lat, lon, "M17");
+						localFix(my.GetBase().c_str(), st->GetModule(), true, lat, lon, "M17", st->FixGateway().c_str());
 				}
 
 				// xrf needs a voice frame every 20 ms and an M17 frame is 40 ms, so we need a duplicate

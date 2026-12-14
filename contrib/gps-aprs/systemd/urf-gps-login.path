@@ -1,0 +1,7 @@
+[Unit]
+Description=Reload APRS-IS credential after atomic replacement
+[Path]
+PathChanged=/var/lib/urf-gps/.private/aprs-login
+Unit=urf-gps-login.service
+[Install]
+WantedBy=multi-user.target

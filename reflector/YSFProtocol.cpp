@@ -710,7 +710,7 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 					memcpy(sender, &(Buffer.data()[14]), YSF_CALLSIGN_LENGTH);
 					if (!memchr(sender, 0, YSF_CALLSIGN_LENGTH))
 						localFix(sender, stream->GetModule(), stream->GetUserCallsign().HasSameCallsign(csMY),
-								 lat, lon);
+								 lat, lon, "YSF", stream->FixGateway().c_str());
 				}
 				g_Reflector.GetUsers()->Location(csMY, lat, lon);
 				g_Reflector.ReleaseUsers();

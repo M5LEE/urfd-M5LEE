@@ -18,9 +18,9 @@ inline bool aprsEnabled() noexcept
     return enabled;
 }
 static inline bool localFix(const char *raw, char module, bool match, double lat, double lon,
-                            const char *mode = "YSF") noexcept
+                            const char *mode, const char *gateway) noexcept
 {
-    if (!aprsEnabled() || module != 'A' || !match || !std::isfinite(lat) || !std::isfinite(lon) ||
+    if (!aprsEnabled() || module < 'A' || module > 'Z' || !match || !std::isfinite(lat) || !std::isfinite(lon) ||
         std::abs(lat) >= 90 || std::abs(lon) >= 180 || (lat == 0 && lon == 0))
         return false;
     size_t len = strnlen(raw, 11);
@@ -50,8 +50,8 @@ static inline bool localFix(const char *raw, char module, bool match, double lat
     timespec ts{};
     if (clock_gettime(CLOCK_MONOTONIC, &ts))
         return false;
-    int n = std::snprintf(data, sizeof(data), "%.*s %.6f %.6f %lld %s", int(len), raw, lat, lon,
-                          (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000, mode);
+    int n = std::snprintf(data, sizeof(data), "%.*s %.6f %.6f %lld %s %c %s", int(len), raw, lat, lon,
+                          (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000, mode, module, gateway);
     constexpr char path[] = "/run/urf-gps-fix.sock";
     sockaddr_un dest{};
     dest.sun_family = AF_UNIX;

@@ -21,6 +21,28 @@ static nlohmann::json AprsControl(const nlohmann::json &cmd)
             args[key] = cmd.at(key);
         }
     }
+    if (args["cmd"] == "aprs_login_save")
+    {
+        for (const char *key : {"gateway", "passcode", "login_rev"})
+        {
+            if (!cmd.contains(key) || !cmd.at(key).is_string())
+                return unavailable;
+            args[key] = cmd.at(key);
+        }
+    }
+    if (args["cmd"] == "aprs_save")
+    {
+        const auto s = args["calls"].get<std::string>();
+        if (s.rfind("comment:v5:", 0) == 0)
+        {
+            auto v = json::parse(s.substr(11), nullptr, false);
+            if (!v.is_array() || v.size() != 6 || !v[5].is_string())
+                return unavailable;
+            for (char m : v[5].get<std::string>())
+                if (!g_Reflector.IsValidModule(m))
+                    return unavailable;
+        }
+    }
     // Never send the URFD password or browser token to the settings service.
     auto data = args.dump();
     if (data.size() > 3072)
@@ -51,5 +73,12 @@ static nlohmann::json AprsControl(const nlohmann::json &cmd)
     if (n <= 0 || size_t(n) > sizeof(buf))
         return unavailable;
     auto r = json::parse(buf, buf + n, nullptr, false);
-    return r.is_object() ? r : unavailable;
+    if (!r.is_object() || r.contains("passcode"))
+        return unavailable;
+    if (r.value("status", "") == "ok" && args["cmd"] != "aprs_login_save")
+    {
+        for (char m : g_Reflector.GetModules())
+            r["modules"][std::string(1, m)] = g_Configure.GetString(g_Keys.modules.descriptor[m - 'A']);
+    }
+    return r;
 }

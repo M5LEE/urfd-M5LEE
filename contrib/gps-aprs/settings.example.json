@@ -4,6 +4,7 @@
   "inputs": "1000",
   "description": "",
   "info": "",
-  "labels": "1111",
+  "enabled_modules": "A",
+  "labels": "11110",
   "symbol": "/-"
 }

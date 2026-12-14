@@ -471,12 +471,12 @@ bool CDmrplusProtocol::IsValidDvFramePacket(const CIp &Ip, const CBuffer &Buffer
 			// id, they go nowhere)
 			uint32_t uiStreamId = PeerStreamId(Ip);
 			auto active = GetStream(uiStreamId, &Ip);
-			if (active && active->GetStreamId() == uiStreamId && active->GetModule() == 'A')
+			if (active && active->GetStreamId() == uiStreamId)
 			{
 				const auto *p = Buffer.data();
 				const uint32_t source = p[68] | (p[69] << 8) | (p[70] << 16);
 				const uint32_t dest = p[64] | (p[65] << 8) | (p[66] << 16);
-				active->DmrFix(source, uiPacketType == 1 && dest == 4001U, uiStreamId, p[4], uiVoiceSeq,
+				active->DmrFix(source, uiPacketType == 1 && dest == ModuleToDmrDestId(active->GetModule()), uiStreamId, p[4], uiVoiceSeq,
 							   dmrsync);
 			}
 			// frame1
