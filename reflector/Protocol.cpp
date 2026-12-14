@@ -19,6 +19,7 @@
 #include "Defines.h"
 #include "Global.h"
 #include "Protocol.h"
+#include "Fix.h"
 #include "Clients.h"
 #include "ProtocolNames.h"
 #include "MmdvmClientConfig.h"
@@ -219,6 +220,15 @@ void CProtocol::OnDvFramePacketIn(std::unique_ptr<CDvFramePacket> &Frame, const 
 		double lat, lon;
 		if ( (ECodecType::dstar == Frame->GetCodecIn()) && stream->DprsIn(*Frame, lat, lon) )
 		{
+			const auto proto = GetProtocolType();
+			if ((proto == EProtocol::dextra || proto == EProtocol::dplus || proto == EProtocol::dcs ||
+				 proto == EProtocol::g3) &&
+				stream->IsOpen() && stream->GetStreamId() == Frame->GetStreamId() &&
+				stream->GetModule() == 'A' && stream->DprsReportable())
+			{
+				const auto call = stream->GetUserCallsign().GetBase();
+				localFix(call.c_str(), 'A', !call.empty(), lat, lon, "DSTAR");
+			}
 			g_Reflector.GetUsers()->Location(stream->GetUserCallsign(), lat, lon);
 			g_Reflector.ReleaseUsers();
 		}

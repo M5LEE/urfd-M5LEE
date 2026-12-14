@@ -25,6 +25,7 @@
 #include "Client.h"
 #include "CodecStream.h"
 #include "DStarDprs.h"
+#include "DmrGps.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////
 
@@ -81,6 +82,16 @@ public:
 	char             GetRpt2Module(void) const      { return m_DvHeader.GetRpt2Module(); }
 	CCodecStream    *GetCodecStream(void) const     { return m_CodecStream.get(); }
 	// a D-Star frame's slow data, true with a new DPRS position
+	bool DprsReportable() const { return m_Dprs.Matches(GetUserCallsign().GetBase()); }
+	void DmrFix(uint32_t src, bool route, uint32_t raw, uint8_t seq, unsigned burst, const uint8_t *sync)
+	{
+		if (!IsOpen() || GetModule() != 'A' || IsEchoPlayback())
+			return;
+		const auto user = GetUserCallsign();
+		const auto call = user.GetBase();
+		const bool valid = route && src > 0 && src <= 9999999 && user.GetDmrid() == src && !call.empty();
+		m_DmrGps.Feed(call.c_str(), valid, raw, seq, burst, sync);
+	}
 	bool             DprsIn(const CDvFramePacket &frame, double &lat, double &lon) { return m_Dprs.Add(frame.GetDstarPacketId(), frame.GetDvData(), lat, lon); }
 	bool             HasCodecStream(void) const      { return m_CodecStream != nullptr; }
 	// whether the open stream goes through the transcoder, fixed when it opened
@@ -118,6 +129,7 @@ protected:
 	std::atomic<bool> m_bEcho { false };
 	std::atomic<uint32_t> m_uiSourceTG { 0 };	// set by the protocol after the stream opened, read by the others
 	CDStarDprs          m_Dprs;
+    CDmrGps             m_DmrGps;
 
 private:
 	// lost frames: the position the next frame should have in its protocol's

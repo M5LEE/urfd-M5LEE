@@ -1239,6 +1239,17 @@ bool CDmrmmdvmProtocol::IsValidDvFramePacket(const CIp &Ip, const CBuffer &Buffe
 				}
 				OpenPendingCall(uiStreamId);
 			}
+			auto active = GetStream(uiStreamId, &Ip);
+			if (active && active->GetStreamId() == uiStreamId && active->GetModule() == 'A')
+			{
+				const auto owner = std::dynamic_pointer_cast<CDmrmmdvmClient>(active->GetOwnerClient());
+				const bool route = owner && owner->GetRawDmrId() == uiRptrId &&
+								   active->GetSourceTG() == uiDstId && uiDstId != 0 &&
+								   uiFrameType == DMRMMDVM_FRAMETYPE_VOICE;
+				uint32_t raw = 0;
+				memcpy(&raw, &Buffer.data()[16], 4);
+				active->DmrFix(uiSrcId, route, raw, Buffer.data()[4], uiVoiceSeq, dmrsync);
+			}
 
 			// check
 			if (frames[0] && frames[1] && frames[2])

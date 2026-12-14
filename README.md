@@ -2,6 +2,8 @@
 
 **English** | [Deutsch](README.de.md)
 
+**Optional on this branch:** [GPS / APRS for Module A](contrib/gps-aprs/README.md) — native admin controls, local monitoring and a separately authorised one-shot YSF test. Disabled by default.
+
 Based on [urfd](https://github.com/n7tae/urfd) by Thomas Early N7TAE, with extended features, the hybrid transcoder [tcd](tcd/) and a setup script that installs both.
 
 **Version 4.46.3** (urfd, tcd and dashboard)

@@ -1,0 +1,34 @@
+[Unit]
+Description=URFD urf-gps-control
+Requires=urf-gps-control.socket
+After=urf-gps-control.socket
+
+[Service]
+Type=simple
+User=urf-aprs-ctl
+BindPaths=/var/lib/urf-gps:/run/urf-gps-policy
+ReadWritePaths=/run/urf-gps-policy
+EnvironmentFile=/etc/urf-gps/network.env
+ExecStart=/usr/bin/python3 -I -B /opt/urf-gps/control.py
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LimitCORE=0
+UMask=0022
+MemoryMax=64M
+TasksMax=4
+
+[Install]
+WantedBy=multi-user.target

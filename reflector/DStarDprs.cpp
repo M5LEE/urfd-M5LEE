@@ -78,6 +78,7 @@ void CDStarDprs::Reset(void)
 	m_Frame = 0xFF;
 	m_Line.clear();
 	m_HavePos = false;
+    m_Source.clear();m_Reportable=false;
 }
 
 bool CDStarDprs::Add(uint8_t frame, const uint8_t *dvdata, double &lat, double &lon)
@@ -115,6 +116,50 @@ bool CDStarDprs::Add(uint8_t frame, const uint8_t *dvdata, double &lat, double &
 			double la, lo;
 			if (!m_Line.empty() && ParseLine(m_Line, la, lo) && (!m_HavePos || la != m_Lat || lo != m_Lon))
 			{
+				// Keep upstream locator processing separate from eligibility for our gateway.
+				m_Reportable = false;
+				m_Source.clear();
+				if (m_Line.compare(0, 5, "$$CRC") == 0)
+				{
+					const auto gt = m_Line.find('>', 10), colon = m_Line.find(':', 10);
+					if (gt != std::string::npos && gt > 10 && gt < colon && colon != std::string::npos)
+					{
+						const auto sender = m_Line.substr(10, gt - 10);
+						const auto dash = sender.find('-');
+						m_Source = sender.substr(0, dash);
+						const auto suffix = dash == std::string::npos ? "" : sender.substr(dash + 1);
+						const auto pos =
+							colon + ((m_Line[colon + 1] == '/' || m_Line[colon + 1] == '@') ? 9 : 2);
+						m_Reportable = !m_Source.empty() &&
+									   (dash == std::string::npos ||
+										(!suffix.empty() && suffix.size() <= 2 &&
+										 suffix.find_first_not_of("0123456789") == std::string::npos &&
+										 std::atoi(suffix.c_str()) <= 15)) &&
+									   pos + 19 <= m_Line.size() &&
+									   m_Line.substr(pos, 19).find(' ') == std::string::npos &&
+									   (m_Line[pos + 7] == 'N' || m_Line[pos + 7] == 'S') &&
+									   (m_Line[pos + 17] == 'W' || m_Line[pos + 17] == 'E') &&
+									   m_Line.substr(5, 4).find_first_not_of("0123456789ABCDEFabcdef") ==
+										   std::string::npos;
+					}
+				}
+				else
+				{
+					const auto fields = Fields(m_Line);
+					const auto star = m_Line.find('*');
+					const bool rmc = m_Line.substr(3, 3) == "RMC";
+					const size_t k = rmc ? 3 : 2;
+					m_Reportable = star != std::string::npos && star + 3 == m_Line.size() &&
+								   m_Line.substr(star + 1).find_first_not_of("0123456789ABCDEFabcdef") ==
+									   std::string::npos &&
+								   fields.size() > 6 &&
+								   (rmc || fields[6] == "1" || fields[6] == "2" || fields[6] == "4" ||
+									fields[6] == "5") &&
+								   fields[k].find(' ') == std::string::npos &&
+								   fields[k + 2].find(' ') == std::string::npos &&
+								   (fields[k + 1] == "N" || fields[k + 1] == "S") &&
+								   (fields[k + 3] == "E" || fields[k + 3] == "W");
+				}
 				m_HavePos = true;
 				m_Lat = lat = la;
 				m_Lon = lon = lo;

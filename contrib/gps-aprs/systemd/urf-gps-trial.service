@@ -1,0 +1,31 @@
+[Unit]
+Description=URFD urf-gps-trial
+Requisite=urf-gps.service
+After=urf-gps.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=urf-gps-trial
+RuntimeDirectoryMode=0755
+BindReadOnlyPaths=/var/lib/urf-gps:/run/urf-gps-policy
+EnvironmentFile=/etc/urf-gps/network.env
+ExecStart=/usr/bin/python3 -I -B /opt/urf-gps/forward.py trial
+LoadCredential=aprs:/etc/urf-gps/passcode
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RuntimeMaxSec=3960
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LimitCORE=0
+UMask=0022
+MemoryMax=64M
+TasksMax=4

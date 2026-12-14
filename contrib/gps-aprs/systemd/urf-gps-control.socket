@@ -1,0 +1,11 @@
+[Unit]
+Description=Local urf-gps-control socket for urfd
+
+[Socket]
+ListenSequentialPacket=/run/urf-gps-control.sock
+SocketGroup=urf-aprs
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

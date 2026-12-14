@@ -22,6 +22,7 @@
 #include "M17Client.h"
 #include "M17Peer.h"
 #include "M17Protocol.h"
+#include "Fix.h"
 #include "M17Packet.h"
 #include "Global.h"
 #include "RejectLog.h"
@@ -96,7 +97,20 @@ void CM17Protocol::Task(void)
 				OnDvHeaderPacketIn(Header, Ip, PeerModule);
 
 				if ( gnss )
+				{
 					OnGnssIn(my, Frame->GetNonce());
+					// The dashboard accepts heard-but-closed calls too. Only use a direct,
+					// admitted stream with a matching station and verified wire CRC here.
+					const auto sid = Frame->GetStreamId();
+					const auto st = GetStream(sid, &Ip);
+					const auto *p = Buffer.data();
+					double lat, lon;
+					if (PeerModule == ' ' && st && st->IsOpen() && st->GetStreamId() == sid &&
+						st->GetModule() == 'A' && st->GetUserCallsign().HasSameCallsign(my) &&
+						Buffer.size() == 54 && m17crc.CalcCRC(p, 52) == ((p[52] << 8) | p[53]) &&
+						CM17Packet::GnssPosition(Frame->GetNonce(), lat, lon))
+						localFix(my.GetBase().c_str(), 'A', true, lat, lon, "M17");
+				}
 
 				// xrf needs a voice frame every 20 ms and an M17 frame is 40 ms, so we need a duplicate
 				auto secondFrame = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(*Frame.get()));

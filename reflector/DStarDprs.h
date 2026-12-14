@@ -15,7 +15,11 @@
 class CDStarDprs
 {
 public:
-	void Reset(void);
+  void Reset(void);
+  bool Matches(const std::string &station) const
+  {
+	  return m_Reportable && (m_Source.empty() || m_Source == station);
+  }
 	// one frame's 3 slow data bytes and its D-Star frame number (0-20);
 	// true when the frame completed a position that differs from the last one
 	bool Add(uint8_t frame, const uint8_t *dvdata, double &lat, double &lon);
@@ -25,7 +29,8 @@ private:
 
 	uint8_t     m_Block[6] = {};
 	uint8_t     m_Frame = 0xFF;	// frame of the first half in m_Block, 0xFF = none
-	std::string m_Line;
+	std::string m_Line, m_Source;
+	bool m_Reportable = false;
 	bool        m_HavePos = false;
 	double      m_Lat = 0.0, m_Lon = 0.0;
 };

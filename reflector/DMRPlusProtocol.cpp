@@ -470,6 +470,15 @@ bool CDmrplusProtocol::IsValidDvFramePacket(const CIp &Ip, const CBuffer &Buffer
 			// and create 3 dv frames (without the header of their transmission, a new
 			// id, they go nowhere)
 			uint32_t uiStreamId = PeerStreamId(Ip);
+			auto active = GetStream(uiStreamId, &Ip);
+			if (active && active->GetStreamId() == uiStreamId && active->GetModule() == 'A')
+			{
+				const auto *p = Buffer.data();
+				const uint32_t source = p[68] | (p[69] << 8) | (p[70] << 16);
+				const uint32_t dest = p[64] | (p[65] << 8) | (p[66] << 16);
+				active->DmrFix(source, uiPacketType == 1 && dest == 4001U, uiStreamId, p[4], uiVoiceSeq,
+							   dmrsync);
+			}
 			// frame1
 			memcpy(dmrambe, &dmr3ambe[0], 9);
 			frames[0] = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(dmrambe, dmrsync, uiStreamId, uiVoiceSeq, 1, false));

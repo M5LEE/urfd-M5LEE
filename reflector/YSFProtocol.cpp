@@ -24,6 +24,7 @@
 #include "YSFUtils.h"
 #include "YSFVW.h"
 #include "YSFGps.h"
+#include "Fix.h"
 #include "YSFProtocol.h"
 #include "Global.h"
 #include "YsfGain.h"
@@ -561,7 +562,7 @@ bool CYsfProtocol::IsValidDvHeaderPacket(const CIp &Ip, const CYSFFICH &Fich, co
 			// and packet
 			header = std::unique_ptr<CDvHeaderPacket>(new CDvHeaderPacket(csMY, CCallsign("CQCQCQ"), rpt1, rpt2, uiStreamId, Fich.getFN()));
 			// a new transmission: its position (GPS in the data channel) is read again
-			m_Gps.Of(uiStreamId).Reset();
+			m_Gps.Of(uiStreamId) = CYsfGps{}; // also clear incomplete GPS fragments at new TX
 			if ( Fich.getDT() == YSF_DT_VOICE_FR_MODE )
 			{
 				header->SetCodecIn(ECodecType::p25);	// VW: IMBE, the codec of P25
@@ -617,7 +618,7 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 			rpt2.SetCSModule(' ');
 			header = std::unique_ptr<CDvHeaderPacket>(new CDvHeaderPacket(csMY, CCallsign("CQCQCQ"), rpt1, rpt2, uiStreamId, Fich.getFN()));
 			// late entry is a new transmission too: its position is read again
-			m_Gps.Of(uiStreamId).Reset();
+			m_Gps.Of(uiStreamId) = CYsfGps{}; // also clear incomplete GPS fragments at new TX
 			if ( Fich.getDT() == YSF_DT_VOICE_FR_MODE )
 			{
 				header->SetCodecIn(ECodecType::p25);	// VW: IMBE, the codec of P25
@@ -702,6 +703,15 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 				got = payload.readVDMode2Data(&(Buffer.data()[35]), dt) && m_Gps.Of(uiStreamId).AddVD2(Fich.getFN(), Fich.getFT(), dt, lat, lon);
 			if ( got )
 			{
+				// Only an admitted stream from the same endpoint and station, before public rounding.
+				if (stream && stream->IsOpen() && stream->GetStreamId() == uiStreamId)
+				{
+					char sender[YSF_CALLSIGN_LENGTH + 1]{};
+					memcpy(sender, &(Buffer.data()[14]), YSF_CALLSIGN_LENGTH);
+					if (!memchr(sender, 0, YSF_CALLSIGN_LENGTH))
+						localFix(sender, stream->GetModule(), stream->GetUserCallsign().HasSameCallsign(csMY),
+								 lat, lon);
+				}
 				g_Reflector.GetUsers()->Location(csMY, lat, lon);
 				g_Reflector.ReleaseUsers();
 			}

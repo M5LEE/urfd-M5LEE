@@ -57,7 +57,114 @@ function fillSelect(id, items) {
     if (cur && items.some(function (it) { return String(it[0]) === cur; })) s.value = cur;
 }
 
+var gpsRev = '', gpsBusy = false, gpsDirty = false, gpsEpoch = 0;
+var gpsLabels=['Reflector','A','Mode','YSF number'];
+// Pictograms are illustrative; APRS clients render these standard symbol pairs.
+const gpsIcons=[
+    ['/-','House','M2 11L12 3l10 8M5 10v11h5v-7h4v7h5V10'],
+    ['/n','Network node','M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0M13 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0'],
+    ['/[','Person','M16 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M5 12l3-4 5 1 3 4h4M13 9l-3 6 5 2 1 5M10 15l-3 5H3'],
+    ['/>','Car','M3 17v-5l2-2 2-5h10l2 5 2 2v5H3ZM5 10h14M6 14h2m8 0h2M5 17v3h2v-3m10 0v3h2v-3'],
+    ['/b','Bicycle','M9 16a4 4 0 1 1-8 0a4 4 0 1 1 8 0M23 16a4 4 0 1 1-8 0a4 4 0 1 1 8 0M5 16l4-8h7l-5 8H5M11 16L8 6H6M19 16L15 4h3'],
+    ['/<','Motorcycle','M9 16a4 4 0 1 1-8 0a4 4 0 1 1 8 0M23 16a4 4 0 1 1-8 0a4 4 0 1 1 8 0M19 16L15 5h-3M5 16l6-7h5l-5 7H5M2 9h5l4 7M16 8h3']
+];
+function symbolBoxes(){return Array.from(document.querySelectorAll('#gps-settings input[name=gps-symbol]'));}
+function symbolChoice(){const x=symbolBoxes().find(e=>e.checked);return x ? x.value : '';}
+function iconPicker(){
+    const group=document.createElement('fieldset'),legend=document.createElement('legend'),grid=document.createElement('div'),hint=document.createElement('div'),current=document.createElement('strong');
+    group.style.cssText='min-width:0;flex:1 0 100%;padding:0;margin:.35rem 0;border:none';
+    legend.textContent='APRS map icon';legend.style.cssText='padding:0;font-weight:600';
+    grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.45rem;margin:.45rem 0';
+    gpsIcons.forEach(([code,name,path])=>{
+        const tile=document.createElement('label'),radio=document.createElement('input');
+        tile.style.cssText='display:flex;gap:.4rem;align-items:center;padding:.45rem;min-height:44px;cursor:pointer;border:1px solid var(--rule);border-radius:5px;color:var(--ink);line-height:1.25';
+        tile.title=name+' ('+code+')';radio.type='radio';radio.name='gps-symbol';radio.value=code;radio.disabled=true;radio.style.cssText='margin:0;flex:none';
+        const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
+        svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.style.cssText='width:22px;height:22px;flex:none';
+        shape.setAttribute('d',path);shape.setAttribute('fill','none');shape.setAttribute('stroke','currentColor');shape.setAttribute('stroke-width','1.8');shape.setAttribute('stroke-linejoin','round');shape.setAttribute('stroke-linecap','round');svg.append(shape);
+        tile.append(radio,svg,document.createTextNode(name));grid.append(tile);
+    });
+    current.id='gps-symbol-current';current.setAttribute('aria-live','polite');hint.className='hint';
+    hint.append(current,document.createTextNode(' · One icon for all station reports. Map artwork varies by app. Saving does not send a position.'));
+    group.append(legend,grid,hint);return group;
+}
+function gpsBoxes() {return Array.from(document.querySelectorAll('#gps-settings input[data-label-bit]'));}
+var gpsSources=['YSF','DSTAR','M17','DMR'];
+var gpsNames=['YSF','D-Star','M17','DMR'];
+function sourceBoxes(){return Array.from(document.querySelectorAll('#gps-settings input[data-gps-source]'));}
+function sourceMask(){return sourceBoxes().map(function(e){return e.checked?'1':'0';}).join('');}
+function gpsMask() {return gpsBoxes().map(function(e){return e.checked?'1':'0';}).join('');}
+function clearGps() {
+    gpsBoxes().concat(sourceBoxes(),symbolBoxes()).forEach(function(e){e.checked=false;});
+    gpsNames.forEach(function(_,i){if(q('gps-hit-'+i))q('gps-hit-'+i).textContent='';});
+    gpsLabels[0]='';gpsLabels[3]='';gpsEpoch++; gpsRev = ''; gpsBusy = gpsDirty = false;
+    setVal('gps-mode', 'monitor');setVal('gps-description','');setVal('gps-info','');
+    ['gps-state','gps-stats','gps-feedback'].forEach(function(id){ if(q(id)) q(id).textContent = ''; });
+    gpsLocks();
+}
+function gpsParts() {
+    return ['gps-description','gps-info'].map(function(id){return val(id).replace(/^ +| +$/g,'');});
+}
+function gpsLocks() {
+    var parts=gpsParts(), mask=gpsMask(), message='';
+    const icon=gpsIcons.find(i=>i[0]===symbolChoice());
+    symbolBoxes().forEach(e=>{
+        e.disabled=!gpsRev||gpsBusy;
+        e.parentNode.style.boxShadow=e.checked?'inset 0 0 0 2px var(--ink)':'none';
+        e.parentNode.style.fontWeight=e.checked?'700':'400';
+    });
+    if(q('gps-symbol-current'))q('gps-symbol-current').textContent=icon&&gpsRev?icon[1]+' ('+icon[0]+')':'';
+    if(!icon && gpsRev)message='Choose a map icon.';
+    var comments=gpsNames.map(function(name,i){
+        var label=[gpsLabels[0],'A',name,i===0?gpsLabels[3]:''].filter(function(v,k){return v && mask[k]==='1';}).join(' ');
+        var text=parts.concat(label).filter(Boolean).join(' - '), row=q('gps-line-'+i);
+        if(row)row.textContent=gpsRev ? (text || 'No comment') : '';
+        return text;
+    });
+    var text=comments[0], longest=Math.max.apply(null,comments.map(function(s){return s.length;}));
+    sourceBoxes().forEach(function(e,i){e.disabled=!gpsRev||gpsBusy;q('gps-line-'+i).style.opacity=e.checked?'1':'.6';});
+    gpsBoxes().forEach(function(e){e.disabled=!gpsRev || gpsBusy;});
+    if (parts.some(function(p){return /[^A-Za-z0-9 .,:/+'()&@_#?=\-]/.test(p);})) message='Use plain letters, numbers and basic punctuation only.';
+    else if (/^(?:\d{3}\/\d{3}|(?:PHG|DFS|RNG)\d{4})|\/A=/i.test(text)) message='Avoid APRS data codes in the comment.';
+    else if (longest>43) message='Shorten the comment by '+(longest-43)+' characters.';
+    if(q('gps-preview')) q('gps-preview').textContent=gpsRev ? (text || 'No comment') : '';
+    if(q('gps-count')) q('gps-count').textContent=gpsRev ? longest+' / 43 · longest preview'+(message ? ' · '+message : '') : '';
+    ['gps-mode','gps-description','gps-info','gps-save'].forEach(function(id){ if(q(id)) q(id).disabled = !gpsRev || gpsBusy || (id==='gps-save' && !!message); });
+    if(q('gps-refresh')) q('gps-refresh').disabled = gpsBusy;
+    return !message;
+}
+function gpsRequest(save) {
+    if (!mounted || gpsBusy || (save && (!gpsRev || !gpsLocks()))) return;
+    if (!save && gpsDirty && !confirm('Discard unsaved GPS settings and reload?')) return;
+    var epoch = ++gpsEpoch;
+    gpsBusy = true; gpsLocks();
+    q('gps-feedback').textContent = save ? 'Saving…' : 'Checking monitor…';
+    adminPost(save ? 'aprs_save' : 'aprs_get', save ? {mode:val('gps-mode'),calls:'comment:v4:'+JSON.stringify(gpsParts().concat(gpsMask(),sourceMask(),symbolChoice())),rev:gpsRev} : {}, function (r) {
+        if (!mounted || epoch !== gpsEpoch) return;
+        gpsBusy = false;
+        const disabled=r.code==='aprs_disabled';
+        q('sec-aprs').hidden=disabled;document.querySelector('a[href="#sec-aprs"]').hidden=disabled;
+        if(r.status !== 'ok' || !gpsIcons.some(i=>i[0]===r.symbol) || !r.locked || !['ysf','multi'].includes(r.source) || !/^[01]{4}$/.test(r.inputs) || typeof r.description !== 'string' || typeof r.info !== 'string' || !/^[01]{4}$/.test(r.labels)) {
+            q('gps-feedback').textContent = r.message || 'GPS settings unavailable. Refresh to try again.';
+            gpsLocks(); return;
+        }
+        gpsLabels[0]=r.reflector || '';gpsLabels[3]=r.ysf_number || '';
+        gpsRev = r.rev; gpsDirty = false;
+        symbolBoxes().forEach(e=>{e.checked=e.value===r.symbol;});
+        gpsBoxes().forEach(function(e,i){e.checked=r.labels[i]==='1';});
+        sourceBoxes().forEach(function(e,i){e.checked=r.inputs[i]==='1';q('gps-hit-'+i).textContent=r.online ? ((r.by_mode||{})[gpsSources[i]]||0)+' eligible' : 'Offline';});
+        setVal('gps-description',r.description);setVal('gps-info',r.info);gpsLocks();
+        setVal('gps-mode', r.mode);
+        const trial=r.trial||{state:'off'}, used=trial.state==='submitted';
+        const detail={armed:'One '+trial.station+' YSF report permitted until '+new Date(trial.expires*1000).toUTCString(),sending:'Sending one '+trial.station+' report',submitted:trial.station+' submitted to APRS-IS · test ended',failed:'Test failed · no retry',cancelled:'Test cancelled',expired:'Test expired'};
+        q('gps-state').textContent=!r.online?'Monitor offline':r.mode==='off'?'Off':(detail[trial.state]||'Monitoring · No uploads');
+        q('gps-stats').textContent = r.online ? ('Eligible: ' + r.eligible + ' · Repeats held: ' + (r.duplicate+r.limited) + ' · Trial submissions: ' + (used ? 1 : 0) + ' · Last eligible fix: ' + (r.last_eligible ? new Date(r.last_eligible*1000).toUTCString() : 'None yet')) : 'No recent heartbeat.';
+        q('gps-feedback').textContent = save ? 'Settings saved.' : '';
+    });
+}
+
 function showLogin() {
+    clearGps();
     stopRefresh();
     display('admin-content', false);
     display('admin-login', true);
@@ -73,6 +180,7 @@ function showAdmin() {
     logLines = []; logSeq = 0; logStart = 0; logFilter = '';
     display('admin-login', false);
     display('admin-content', true);
+    clearGps(); gpsRequest(false);
     refreshStatus();
     refreshTGList();
     refreshDcsMapList();
@@ -940,6 +1048,7 @@ var MARKUP = '' +
 '    <div id="admin-alerts" style="margin-bottom:1rem"></div>' +
 '    <div class="admin">' +
 '        <nav class="admin-index" aria-label="Admin sections">' +
+'            <a href="#sec-aprs">GPS / APRS</a>' +
 '            <a href="#sec-tg">Talkgroups</a>' +
 '            <a href="#dcs-mapping-section">D-Star links</a>' +
 '            <a href="#ysf-mapping-section">YSF links</a>' +
@@ -956,6 +1065,7 @@ var MARKUP = '' +
 '            <a href="#sec-log">Log</a>' +
 '        </nav>' +
 '        <div class="admin-body">' +
+"            <section class=\"admin-sec\" id=\"sec-aprs\">\n                <header><h2>GPS / APRS</h2><button type=\"button\" class=\"btn small quiet\" id=\"gps-refresh\">Refresh</button></header>\n                <div class=\"hint\">Module A · YSF · SSID −1</div>\n                <strong id=\"gps-state\" aria-live=\"polite\">Reading monitor…</strong>\n                <div class=\"hint\" id=\"gps-stats\"></div>\n                <form class=\"form-row\" id=\"gps-settings\">\n                    <label>Mode <select class=\"field\" id=\"gps-mode\" disabled><option value=\"monitor\">Monitor / authorised test</option><option value=\"off\">Off</option></select></label>\n                    <label style=\"flex:1 1 14rem;min-width:0\">Description<input id=\"gps-description\" class=\"field\" type=\"text\" placeholder=\"Radio network\" autocomplete=\"off\" aria-describedby=\"gps-help gps-count\" disabled></label>\n                    <label style=\"flex:1 1 14rem;min-width:0\">Extra info (optional)<input id=\"gps-info\" class=\"field\" type=\"text\" placeholder=\"example.org\" autocomplete=\"off\" aria-describedby=\"gps-help gps-count\" disabled></label>\n                    <div style=\"flex:1 0 100%;min-width:0;overflow-wrap:anywhere\"><div class=\"hint\" id=\"gps-help\">APRS comment after each station’s position. Up to 43 plain characters including the separator.</div><strong>Preview: </strong><span id=\"gps-preview\"></span><div class=\"hint\" id=\"gps-count\" aria-live=\"polite\"></div></div>\n                    <button class=\"btn primary\" id=\"gps-save\" type=\"submit\" disabled>Save settings</button>\n                </form>\n                <p class=\"hint\" id=\"gps-note\"><strong>All YSF stations · Automatic monitoring</strong><br>Each transmission uses the radio’s own callsign and fresh GPS fix. No fix, no report. Portable and radio suffixes are replaced with -1.</p>\n                <p class=\"hint\"><strong>General uploads locked. Only the station shown during a time-limited YSF test can send one report. Off cancels it.</strong> The separate YSF3 gateway is not controlled here.</p>\n                <div id=\"gps-feedback\" role=\"status\"></div>\n            </section>" +
 '            <section class="admin-sec" id="sec-tg">' +
 '                <header><h2>Talkgroups</h2><button class="btn small quiet" onclick="URFAdmin.refreshTGList()">Refresh</button></header>' +
 '                <form class="form-row" data-submit="addTG">' +
@@ -1113,6 +1223,33 @@ URF.pages.admin = {
     mount: function (el) {
         mounted = true;
         el.innerHTML = MARKUP;
+        var flags=document.createElement('fieldset');
+        flags.style.cssText='flex:1 1 100%;min-width:0;border:0;padding:0;margin:0';
+        flags.innerHTML='<legend class="hint">Automatically include in the APRS comment</legend>';
+        ['Reflector','Module','Mode','YSF reflector number'].forEach(function(name,i){
+            var label=document.createElement('label'), box=document.createElement('input');
+            label.style.cssText='display:inline-flex;align-items:center;gap:.35rem;padding:.35rem .85rem .35rem 0;cursor:pointer';
+            box.type='checkbox';box.disabled=true;box.dataset.labelBit=String(i);
+            label.append(box,document.createTextNode(name));flags.append(label);
+        });
+        var modes=document.createElement('fieldset');modes.style.cssText=flags.style.cssText;
+        modes.innerHTML='<legend class="hint">GPS inputs · Module A</legend>';
+        ['YSF V/D','D-Star D-PRS','M17 GNSS','DMR embedded GPS'].forEach(function(title,i){
+            var label=document.createElement('label'),box=document.createElement('input'),hit=document.createElement('span'),line=document.createElement('span');
+            label.style.cssText='display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .55rem;align-items:center;cursor:pointer;padding:.5rem 0;border-bottom:1px solid var(--rule)';
+            box.type='checkbox';box.disabled=true;box.dataset.gpsSource=gpsSources[i];box.setAttribute('aria-label',title);
+            hit.id='gps-hit-'+i;hit.className='hint';line.id='gps-line-'+i;line.style.cssText='grid-column:2 / -1;overflow-wrap:anywhere';
+            label.append(box,document.createTextNode(title),hit,line);modes.append(label);
+        });
+        q('gps-help').parentElement.before(iconPicker(),flags,modes);
+        q('gps-settings').previousElementSibling.previousElementSibling.previousElementSibling.textContent='Module A · SSID −1';
+        q('gps-note').textContent='Only fresh fixes from the transmitting station. DMR requires standard GPS Info in voice bursts, not a separate data message. NXDN and P25 have no supported position input here.';
+        q('gps-preview').previousElementSibling.textContent='YSF preview: ';
+        q('gps-preview').previousElementSibling.hidden=true;q('gps-preview').hidden=true;
+        q('gps-help').textContent='43 characters per mode including separators. The network number applies to YSF only. Turn off every input to ignore all fixes.';
+        q('gps-settings').addEventListener('submit',function(e){e.preventDefault();gpsRequest(true);});
+        q('gps-settings').addEventListener('input',function(){gpsDirty=true;q('gps-feedback').textContent='';gpsLocks();});
+        q('gps-refresh').addEventListener('click',function(){gpsRequest(false);});
         // remote module letters A to Z
         var s = q('dcs-remote-mod');
         for (var i = 65; i <= 90; i++) { var o = document.createElement('option'); o.value = o.textContent = String.fromCharCode(i); s.appendChild(o); }
@@ -1156,7 +1293,7 @@ URF.pages.admin = {
         if (URF.state.connected) resume();
         else showLogin();
     },
-    unmount: function () { mounted = false; stopRefresh(); },
+    unmount: function () { mounted = false; stopRefresh(); clearGps(); },
     update: function () {}
 };
 

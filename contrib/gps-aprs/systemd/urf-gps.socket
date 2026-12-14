@@ -1,0 +1,12 @@
+[Unit]
+Description=Local urf-gps socket for urfd
+
+[Socket]
+ListenDatagram=/run/urf-gps-fix.sock
+PassCredentials=yes
+SocketGroup=urf-aprs
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

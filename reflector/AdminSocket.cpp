@@ -32,6 +32,7 @@
 #include "DPlusClientProtocol.h"
 #include "YSFClientProtocol.h"
 #include "ThreadName.h"
+#include "AprsControl.h"
 
 #define ADMIN_TOKEN_TTL_SECONDS   3600   // a login ends after an hour without a command
 #define ADMIN_MAX_MSG_SIZE        8192
@@ -335,6 +336,9 @@ nlohmann::json CAdminSocket::HandleCommand(const nlohmann::json &cmd, const std:
 	// All other commands require valid token
 	if (!cmd.contains("token") || !cmd["token"].is_string() || !ValidateToken(cmd["token"]))
 		return {{"status", "error"}, {"code", "auth"}, {"message", "authentication required"}};
+
+	if (command == "aprs_get" || command == "aprs_save")
+		return AprsControl(cmd);
 
 	if (command == "tg_add")
 		return CmdTGAdd(cmd);
