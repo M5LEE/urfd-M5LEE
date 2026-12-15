@@ -53,6 +53,8 @@ public:
 	void HeardNow(void)     { m_LastHeardTime = time(nullptr); }
 	void SetLocation(const CUser &user) { m_Locator = user.m_Locator; m_Latitude = user.m_Latitude; m_Longitude = user.m_Longitude; }
 	void SetLocation(const std::string &loc, double lat, double lon) { m_Locator = loc; m_Latitude = lat; m_Longitude = lon; }
+	// Observed during this over, never inherited from the last known position.
+	void SetYsfData(unsigned code, bool position) { m_YsfCode = code; m_YsfPosition = position; }
 	void SetAudio(const nlohmann::json &audio) { m_Audio = audio; }	// tcd's report of the transmission (CUsers::Report)
 	void SetDuration(uint32_t ms) { m_DurationMs = ms; }	// the stream's length, when it ended (CUsers::StationStopped)
 	// 6 character Maidenhead locator of a position
@@ -79,6 +81,8 @@ protected:
 	std::string m_Protocol;
 	// a YSF station's mode: "VW" or "DN" (V/D mode 1 too), empty for the other protocols
 	std::string m_Mode;
+	unsigned m_YsfCode = 0;
+	bool m_YsfPosition = false;
 	// from M17 GNSS META, D-Star DPRS or YSF GPS, empty if unknown
 	std::string m_Locator;
 	double      m_Latitude = 0.0;
