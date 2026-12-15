@@ -1,8 +1,8 @@
-# urfd-ng - Universal Digital Voice Reflector and Transcoder
+# urfd-M5LEE - Universal Digital Voice Reflector and Transcoder
 
 **English** | [Deutsch](README.de.md)
 
-**Modifications by [M5LEE](https://github.com/M5LEE/urfd-ng)**
+**Modifications by [M5LEE](https://github.com/M5LEE/urfd-M5LEE)**
 
 This fork builds on [urfd-ng](https://github.com/jcmerg/urfd-ng) by Jens-Christian Merg (DL4JC), based on the original [urfd](https://github.com/n7tae/urfd) by Thomas A. Early (N7TAE).
 
@@ -19,7 +19,7 @@ The setup script installs both the reflector and the hybrid transcoder [tcd](tcd
 **New to this? Install with the setup script, see [docs/INSTALL.md](docs/INSTALL.md):**
 
 ```bash
-git clone https://github.com/M5LEE/urfd-ng.git urfd && cd urfd && sudo ./setup.sh
+git clone https://github.com/M5LEE/urfd-M5LEE.git urfd && cd urfd && sudo ./setup.sh
 ```
 
 <p align="center">
@@ -69,7 +69,7 @@ urfd runs dual-stack (IPv4 + IPv6) and peers with other URF, XLX, DCS and M17 re
 `setup.sh` asks a few questions, writes `urfd.ini` and `tcd.ini`, installs Docker if needed, and builds and starts everything. The reflector and its dashboard run in Docker, the transcoder in Docker or with systemd, with AMBE devices or in software with a [codec plugin](tcd/README.md#codec-plugins), on the same machine or on a second one. Run it again, or `sudo ./setup.sh update`, to update while keeping the configuration.
 
 ```bash
-git clone https://github.com/M5LEE/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-M5LEE.git urfd
 cd urfd
 sudo ./setup.sh
 ```
@@ -222,7 +222,7 @@ Outgoing only, nothing to open: SvxReflector (to the SvxLink server's port, usua
 | [docs/PLUGINS.md](docs/PLUGINS.md) | How a plugin shows up on the admin page |
 | [tcd/README.md](tcd/README.md) | The transcoder |
 
-See the [M5LEE fork history](https://github.com/M5LEE/urfd-ng/commits/main/) for these modifications and the [upstream release notes](https://github.com/jcmerg/urfd-ng/releases) for the original urfd-ng releases.
+See the [M5LEE fork history](https://github.com/M5LEE/urfd-M5LEE/commits/main/) for these modifications and the [upstream release notes](https://github.com/jcmerg/urfd-ng/releases) for the original urfd-ng releases.
 
 ## Differences from upstream urfd
 

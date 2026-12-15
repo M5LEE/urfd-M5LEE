@@ -7,7 +7,7 @@
 'use strict';
 
 var DASHBOARD_VERSION = '4.44.2';   // the urfd-ng release (urfd, tcd and dashboard share one version)
-var REPO_URL = 'https://github.com/M5LEE/urfd-ng';
+var REPO_URL = 'https://github.com/M5LEE/urfd-M5LEE';
 
 var $ = function (id) { return document.getElementById(id); };
 
@@ -305,7 +305,7 @@ function shell() {
     // missing in an index.html of before 3.1.6 a cache may still hand out
     var link = $('source-link'), text = $('source-text');
     if (link) link.href = url;
-    if (text) text.textContent = 'M5LEE/urfd-ng' + (ver ? ' ' + ver : '') + ' on GitHub';
+    if (text) text.textContent = 'M5LEE/urfd-M5LEE' + (ver ? ' ' + ver : '') + ' on GitHub';
     var motd = String(d.motd || '').trim();
     $('motd').hidden = !motd;
     $('motd-text').textContent = motd;

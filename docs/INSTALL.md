@@ -35,7 +35,7 @@ Log in to the machine (directly, or with `ssh` from another computer), then run:
 ```bash
 sudo apt update
 sudo apt install -y git
-git clone https://github.com/M5LEE/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-M5LEE.git urfd
 cd urfd
 ```
 

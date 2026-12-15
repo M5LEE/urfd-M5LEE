@@ -69,7 +69,7 @@ Jeden Teil nur auf eine Art betreiben: tcd entweder als Container oder mit `tcd/
 Das Image wird aus dem Checkout gebaut; Konfiguration und Zustand liegen außerhalb in `$URFD_DATA`, ein `git pull` berührt sie also nie. Details zum Image: [docker/README.md](../docker/README.md).
 
 ```bash
-git clone https://github.com/M5LEE/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-M5LEE.git urfd
 cd urfd
 
 # Konfiguration; die Pfade in der Vorlage sind schon die im Container
@@ -100,7 +100,7 @@ sudo docker restart urfd                   # alles andere
 ## Reflektor ohne Docker
 
 ```bash
-git clone https://github.com/M5LEE/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-M5LEE.git urfd
 cd urfd
 sudo bash reflector/build.sh            # mit OpenDHT
 sudo bash reflector/build.sh --no-dht   # wo es libopendht-dev nicht gibt
