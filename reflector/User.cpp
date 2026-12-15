@@ -48,6 +48,8 @@ CUser::CUser(const CUser &user)
 	m_Xlx = user.m_Xlx;
 	m_Protocol = user.m_Protocol;
 	m_Mode = user.m_Mode;
+	m_YsfCode = user.m_YsfCode;
+	m_YsfPosition = user.m_YsfPosition;
 	m_LastHeardTime = user.m_LastHeardTime;
 	SetLocation(user);
 	m_Audio = user.m_Audio;
@@ -117,6 +119,10 @@ nlohmann::json CUser::ToJson(void) const
 		{ "last_heard_time", m_LastHeardTime } };
 	if (!m_Mode.empty())
 		j["ysf_mode"] = m_Mode;
+	if (m_YsfCode)
+		j["ysf_model_code"] = m_YsfCode;
+	if (m_YsfPosition && !m_Locator.empty())
+		j["ysf_position_reported"] = true;
 	// "N0CALL / ECHO": the suffix a D-Star radio sends
 	const auto log = m_My.GetLogString();
 	const auto slash = log.find(" / ");

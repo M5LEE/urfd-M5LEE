@@ -318,6 +318,21 @@ CUser *CUsers::StreamEntry(char module, const CCallsign &talker, std::time_t sta
 	return nullptr;
 }
 
+// Same stream, module and admitted speaker only. Device IDs never enter CUser.
+void CUsers::YsfData(char module, uint16_t id, const CCallsign &my, unsigned code, bool position)
+{
+	auto active = m_ActiveStations.find(module);
+	const auto wait = m_ReportWait.find(module);
+	if (active == m_ActiveStations.end() || !active->second.IsCallsign(my) ||
+	    wait == m_ReportWait.end() || wait->second.empty() || wait->second.back().streamid != id ||
+	    wait->second.back().stopped) return;
+	active->second.SetYsfData(code, position);
+	if (auto *entry = StreamEntry(module, my, active->second.GetLastHeardTime())) {
+		entry->SetYsfData(code, position);
+		DispatchStationEvent("user_heard", *entry);
+	}
+}
+
 void CUsers::Location(const CCallsign &my, double lat, double lon)
 {
 	if ( (lat < -90.0) || (lat >= 90.0) || (lon < -180.0) || (lon >= 180.0) )

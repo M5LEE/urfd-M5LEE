@@ -20,6 +20,8 @@
 
 // Origin Id
 
+#include <memory>
+struct CYsfNative;
 #include "Buffer.h"
 #include "TCPacketDef.h"
 #include "M17Packet.h"
@@ -74,6 +76,9 @@ public:
 	void SetCodecIn(ECodecType c)   { m_eCodecIn = c; }	// a YSF header: DN (AMBE+2) or VW (IMBE, as P25)
 	void SetYsfVW(bool vw)          { m_bYsfVW = vw; }	// a header that came in as YSF VW
 	void SetRemotePeerOrigin(void)  { m_eOrigin = EOrigin::peer; }
+
+	// Only in-process copies carry the native data channel. Not in TC or interlink wire formats.
+	std::shared_ptr<const CYsfNative> ysfNative;
 
 protected:
 	// network

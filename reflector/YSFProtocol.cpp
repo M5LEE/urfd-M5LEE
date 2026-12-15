@@ -25,6 +25,7 @@
 #include "YSFVW.h"
 #include "YSFGps.h"
 #include "YSFProtocol.h"
+#include "YSFNative.h"
 #include "Global.h"
 #include "YsfGain.h"
 
@@ -283,10 +284,12 @@ void CYsfProtocol::OnDvHeaderPacketIn(std::unique_ptr<CDvHeaderPacket> &Header, 
 			rpt2.SetCSModule(m);
 
 			// and try to open the stream
+			const auto native = Header->ysfNative;
 			if ( (stream = g_Reflector.OpenStream(Header, client)) != nullptr )
 			{
 				// keep the handle
 				m_Streams[stream->GetStreamId()] = stream;
+				CYsfNative::Begin(stream->GetStreamId(), m, native, my);
 			}
 		}
 		// release
@@ -560,6 +563,7 @@ bool CYsfProtocol::IsValidDvHeaderPacket(const CIp &Ip, const CYSFFICH &Fich, co
 
 			// and packet
 			header = std::unique_ptr<CDvHeaderPacket>(new CDvHeaderPacket(csMY, CCallsign("CQCQCQ"), rpt1, rpt2, uiStreamId, Fich.getFN()));
+			header->ysfNative = CYsfNative::Header(Fich, Buffer, false);
 			// a new transmission: its position (GPS in the data channel) is read again
 			m_Gps.Of(uiStreamId).Reset();
 			if ( Fich.getDT() == YSF_DT_VOICE_FR_MODE )
@@ -616,6 +620,7 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 			CCallsign rpt2 = m_ReflectorCallsign;
 			rpt2.SetCSModule(' ');
 			header = std::unique_ptr<CDvHeaderPacket>(new CDvHeaderPacket(csMY, CCallsign("CQCQCQ"), rpt1, rpt2, uiStreamId, Fich.getFN()));
+			header->ysfNative = CYsfNative::Header(Fich, Buffer, true);
 			// late entry is a new transmission too: its position is read again
 			m_Gps.Of(uiStreamId).Reset();
 			if ( Fich.getDT() == YSF_DT_VOICE_FR_MODE )
@@ -643,6 +648,10 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 					m_VwRadioId.Of(uint16_t(uiStreamId)) = id;
 				}
 			}
+			// Observation only. The native helper checks the admitted envelope and DG-ID.
+			if (!stream) stream = GetStream(uiStreamId, &Ip);
+			if (stream && stream->IsOpen() && stream->GetStreamId() == uiStreamId)
+				CYsfNative::Frame(uiStreamId, stream->GetModule(), Fich, Buffer);
 			const unsigned *offs;
 			const unsigned n = CYsfVW::Offsets(Fich.getFN(), Fich.getFT(), &offs);
 			for ( unsigned i = 0; i < 5; i++ )
@@ -714,6 +723,13 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 		frames[2] = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(ambe2, uiStreamId, Fich.getFN(), 2, fid, csMY, false));
 		frames[3] = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(ambe3, uiStreamId, Fich.getFN(), 3, fid, csMY, false));
 		frames[4] = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(ambe4, uiStreamId, Fich.getFN(), 4, fid, csMY, false));
+
+		// A late entry may have opened the stream above. Never record a
+		// rejected, busy, unlinked or mismatched sender.
+		if (!stream) stream = GetStream(uiStreamId, &Ip);
+		if (stream && stream->IsOpen() && stream->GetStreamId() == uiStreamId &&
+		    stream->GetUserCallsign().HasSameCallsign(csMY))
+			frames[0]->ysfNative = CYsfNative::Frame(uiStreamId, stream->GetModule(), Fich, Buffer);
 
 		// check validity of packets
 		if ( frames[0] && frames[0]->IsValid() && frames[1] && frames[1]->IsValid() && frames[2] && frames[2]->IsValid() && frames[3] && frames[3]->IsValid() && frames[4] && frames[4]->IsValid() )
@@ -817,6 +833,8 @@ bool CYsfProtocol::EncodeYSFHeaderPacket(const CDvHeaderPacket &Header, CBuffer 
 	uint8_t temp[120];
 	payload.writeHeader(temp, csd1, csd2);
 	Buffer->Append(temp+30, 120-30);
+	CYsfNative::Apply(*Buffer, Header.GetPacketModule(), ModuleToDGID(Header.GetPacketModule()),
+	                  Header.ysfNative, {}, YSF_FI_HEADER);
 
 	// done
 	return true;
@@ -911,6 +929,8 @@ bool CYsfProtocol::EncodeYSFPacket(const CDvHeaderPacket &Header, const CDvFrame
 
 	}
 	Buffer->Append(temp+30, 120-30);
+	CYsfNative::Apply(*Buffer, Header.GetPacketModule(), ModuleToDGID(Header.GetPacketModule()),
+	                  Header.ysfNative, DvFrames[0].ysfNative, YSF_FI_COMMUNICATIONS);
 
 	// done
 	return true;
@@ -967,6 +987,8 @@ bool CYsfProtocol::EncodeLastYSFPacket(const CDvHeaderPacket &Header, uint8_t la
 	uint8_t temp[120];
 	payload.writeHeader(temp, csd1, csd2);
 	Buffer->Append(temp+30, 120-30);
+	CYsfNative::Apply(*Buffer, Header.GetPacketModule(), ModuleToDGID(Header.GetPacketModule()),
+	                  Header.ysfNative, {}, YSF_FI_TERMINATOR);
 
 	// done
 	return true;
@@ -974,6 +996,7 @@ bool CYsfProtocol::EncodeLastYSFPacket(const CDvHeaderPacket &Header, uint8_t la
 
 void CYsfProtocol::StreamClosed(uint16_t streamid)
 {
+	CYsfNative::End(streamid);
 	m_Gps.Erase(streamid);	// the VW radio id stays a while (m_VwRadioId)
 	CProtocol::StreamClosed(streamid);
 }

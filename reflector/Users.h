@@ -66,6 +66,7 @@ public:
 	// the talker on a module turned out to be someone else: the live station
 	// and its last heard entry take the new callsign
 	void   StationRenamed(char module, const CCallsign &from, const CCallsign &to);
+	void   YsfData(char module, uint16_t id, const CCallsign &my, unsigned code, bool position);
 	void   Location(const CCallsign &, double lat, double lon);
 	// [Modules] HideUnlisted: a talker on such a module the ID databases do not know is not shown
 	static bool IsHidden(const CCallsign &my, char module);
