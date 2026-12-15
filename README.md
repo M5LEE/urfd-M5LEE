@@ -2,7 +2,11 @@
 
 **English** | [Deutsch](README.de.md)
 
-**Optional on this branch:** [GPS / APRS](contrib/gps-aprs/README.md) — per-module monitoring, optional live APRS-IS publication, gateway labels and native admin controls. Disabled by default.
+### Fork updates
+
+- [Native YSF / C4FM DN](tests/native-ysf/README.md): preserve FT6/FT7 cycles, embedded callsigns and valid radio data. The private metadata journal is optional.
+- [Native administration](contrib/native-admin/README.md): operator dashboard, delegated access, audit, station controls, protection, audio, routing and backups. The extended broker and UI are opt-in. Review the DG-ID 00 → A mapping and public IP masking before upgrading.
+- [GPS / APRS](contrib/gps-aprs/README.md): per-module monitoring, optional live APRS-IS publication, gateway labels and native admin controls. Disabled by default.
 
 Based on [urfd](https://github.com/n7tae/urfd) by Thomas Early N7TAE, with extended features, the hybrid transcoder [tcd](tcd/) and a setup script that installs both.
 

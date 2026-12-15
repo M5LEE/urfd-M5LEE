@@ -1,0 +1,39 @@
+[Unit]
+Description=URFD administration and alert monitor
+After=urfd-ops.socket
+Requires=urfd-ops.socket
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -IBu /opt/urfd-ops/broker.py serve
+Sockets=urfd-ops.socket
+User=root
+UMask=0077
+Restart=on-failure
+RestartSec=10
+StateDirectory=urfd-ops
+StateDirectoryMode=0700
+RuntimeDirectory=urfd-ops
+RuntimeDirectoryMode=0755
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=192M
+TasksMax=12
+ReadWritePaths=/etc/urfd-ng /var/backups/urfd-ops
+InaccessiblePaths=-/etc/urfd-ng/registration.key
+[Install]
+WantedBy=multi-user.target

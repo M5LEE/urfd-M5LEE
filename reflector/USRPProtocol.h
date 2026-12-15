@@ -24,6 +24,8 @@
 #include "Timer.h"
 #include "Clients.h"
 #include <unordered_set>
+#include <chrono>
+#include <deque>
 
 // class
 
@@ -74,7 +76,17 @@ protected:
 	bool m_HasTalker = false;
 
 private:
-	// CConfigure data
+    using Clock = std::chrono::steady_clock;
+    struct Pending { Clock::time_point received, due; CBuffer data; CIp from; bool first; };
+    std::deque<Pending> pending;
+    Clock::time_point lastInput{};
+    bool keyed=false, suppressed=false;
+    int hold=0;
+    CIp sender;
+    void Dispatch(CBuffer &, CIp &);
+    void Schedule(CBuffer &, CIp &);
+    void Drain();
+    void CancelPending();
 	CCallsign m_Callsign;
 	char m_Module;
 	uint16_t m_txPort;

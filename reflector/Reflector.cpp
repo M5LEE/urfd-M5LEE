@@ -18,11 +18,14 @@
 
 
 #include <string.h>
+#include "Protection.h"
+#include "DVFramePacket.h"
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
 
 #include "Global.h"
+#include "OperatorRadio.h"
 #include "Utils.h"
 #include "ExternalIp.h"
 #include "DMRMMDVMProtocol.h"
@@ -75,6 +78,7 @@ CReflector::~CReflector()
 
 bool CReflector::Start(void)
 {
+	protection::init();
 	// get config stuff
 	const auto cs(g_Configure.GetString(g_Keys.names.callsign));
 	m_Callsign.SetCallsign(cs, false);
@@ -504,6 +508,7 @@ CCallsign CReflector::DStarMy(const CCallsign &my, EProtocol src)
 std::shared_ptr<CPacketStream> CReflector::OpenStream(std::unique_ptr<CDvHeaderPacket> &DvHeader, std::shared_ptr<CClient>client)
 {
 	// check sid is not zero; logged once a minute: a client caught in a loop sent
+	if (opsradio::reject(DvHeader->GetMyCallsign().GetBase()))return nullptr;
 	// a hundred such packets a second (the clients are locked, one caller at a time)
 	if ( 0U == DvHeader->GetStreamId() )
 	{
@@ -833,6 +838,12 @@ void CReflector::RouterThread(const char ThisModule)
 		// the echo playback is not recorded again
 		const bool echoPlayback = streamIn->IsEchoPlayback();
 
+        if(!echoPlayback && packet->IsDvFrame() && !packet->IsLastPacket()){
+            const auto *fp=static_cast<const CDvFramePacket&>(*packet).GetCodecPacket();
+            const auto codec=packet->GetCodecIn();const bool tc=streamIn->IsTranscoding();
+            protection::sample(ThisModule,packet->GetStreamId(),tc||codec==ECodecType::usrp||codec==ECodecType::svx?fp->usrp:nullptr,
+              tc||codec==ECodecType::dmr?fp->dmr:nullptr,tc||codec==ECodecType::dstar?fp->dstar:nullptr,tc||codec==ECodecType::p25?fp->p25:nullptr);
+        }
 		packet->SetPacketModule(ThisModule);
 
 		// Refresh dynamic TG timers on all protocols when a new transmission starts

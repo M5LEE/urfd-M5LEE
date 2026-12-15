@@ -18,6 +18,8 @@
 
 
 #include <cstring>
+#include "Protection.h"
+#include "StationId.h"
 
 #include "PacketStream.h"
 #include "Golay24128.h"
@@ -57,10 +59,14 @@ bool CPacketStream::OpenPacketStream(const CDvHeaderPacket &DvHeader, std::share
 	// not already open?
 	if ( !m_bOpen )
 	{
+        if (!echo && client && client->GetProtocol()!=EProtocol::ysf && !stationid::admit(client,DvHeader.GetMyCallsign().GetBase(),DvHeader.GetMyCallsign().GetDmrid(),m_PSModule)) return false;
+        if (!echo && client && !protection::start(m_PSModule,DvHeader.GetStreamId(),DvHeader.GetMyCallsign().GetBase(),
+            DvHeader.GetMyCallsign().GetDmrid(),client->GetProtocolName(),client->GetCallsign().GetBase(),client,client->IsPeer())) return false;
 		// update status
 		m_bLastPushed = false;
 		m_bLastRouted = false;
 		m_bEcho = echo;
+		m_AirAge.start();
 		m_uiStreamId = DvHeader.GetStreamId();
 		m_uiPacketCntr = 0;
 		m_uiSourceTG = 0;
@@ -101,6 +107,7 @@ void CPacketStream::ClosePacketStream(void)
 	CCodecStream::SStats st {};
 	if (transcode)
 		st = m_CodecStream->CloseStats();
+    if(!m_bEcho) protection::end(m_PSModule,m_uiStreamId);
 	const uint32_t lost = m_uiLostFrames, muted = m_uiMutedRepeats;
 	m_uiStreamId = 0;
 	std::atomic_store(&m_OwnerClient, std::shared_ptr<CClient>());
@@ -252,6 +259,7 @@ void CPacketStream::Push(std::unique_ptr<CPacket> Packet)
 			return;
 		MuteRepeatedFrame(*Packet);
 	}
+    if (!m_bEcho && Packet->IsDvFrame() && !Packet->IsLastPacket()) protection::voice(m_PSModule,Packet->GetStreamId());
 	PushFrame(std::move(Packet));
 }
 

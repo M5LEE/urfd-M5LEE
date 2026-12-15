@@ -1,6 +1,8 @@
 // AdminSocket -- TCP-based JSON admin interface for runtime management
 
 #include <iostream>
+#include "Protection.h"
+#include "StationId.h"
 #include <sstream>
 #include <cstring>
 #include <unistd.h>
@@ -33,6 +35,11 @@
 #include "YSFClientProtocol.h"
 #include "ThreadName.h"
 #include "AprsControl.h"
+#include "YsfReturnAdmin.h"
+#include "FmPriorityAdmin.h"
+#include "YsfReturnStatus.h"
+#include "OpsBridge.h"
+#include "OperatorRadio.h"
 
 #define ADMIN_TOKEN_TTL_SECONDS   3600   // a login ends after an hour without a command
 #define ADMIN_MAX_MSG_SIZE        8192
@@ -322,6 +329,51 @@ void CAdminSocket::ClientThread(int clientFd, const std::string &clientAddr)
 	close(clientFd);
 }
 
+static bool HasControlChar(const std::string &s);
+
+// The operations build receives an immutable credential snapshot. Do not let a
+// failed INI write mutate the login table, or claim a volatile edit was saved.
+static nlohmann::json TemporaryLogin(const nlohmann::json &a, const std::string &command)
+{
+    using json = nlohmann::json;
+    auto refused=[](const char *why) { return json{{"status","error"},{"message",why}}; };
+    if (a.value("scope", "") != "until_restart" || g_Credentials.Enabled())
+        return refused("No change. Temporary INI login edits require explicit confirmation until restart.");
+    const bool dmr = command.compare(0,5,"mmdvm") == 0;
+    const bool add = command.substr(command.size()-4)=="_add";
+    const std::string pass=add ? a.value("password", "") : "";
+    if (pass.size()>256 || HasControlChar(pass) || (add && !dmr && pass.empty()))
+        return refused("Invalid login details. No change.");
+    if (a.contains("callsign")==a.contains("dmrid") || (!dmr && !a.contains("callsign")))
+        return refused("Give one login identifier.");
+    std::string call;
+    uint32_t id=0;
+    if (a.contains("callsign")) {
+        call=a.at("callsign").get<std::string>();
+        if (call.empty() || call.size()>(dmr?8U:32U) || HasControlChar(call)) return refused("Invalid callsign.");
+        if (dmr) {
+            const UCallsign key=CCallsign(call).GetKey();
+            g_LDid.Lock(); id=g_LDid.FindDmrid(key); g_LDid.Unlock();
+            if (!id) return refused("Callsign not found in DMR lookup.");
+        }
+    } else {
+        const auto &n=a.at("dmrid");
+        if (!n.is_number_unsigned() || n.get<uint64_t>()<1 || n.get<uint64_t>()>=16777215)
+            return refused("Invalid DMR ID.");
+        id=n.get<uint32_t>();
+    }
+    auto &protocols=g_Reflector.GetProtocols();
+    protocols.Lock();
+    auto *proto=protocols.FindByType(dmr ? EProtocol::dmrmmdvm : EProtocol::svx);
+    protocols.Unlock();
+    if (!proto) return refused("Protocol server not active.");
+    const auto *value=add ? &pass : nullptr;
+    const bool changed=dmr ? static_cast<CDmrmmdvmProtocol *>(proto)->RuntimeLogin(id,value)
+                           : static_cast<CSvxProtocol *>(proto)->RuntimeLogin(call,value);
+    if (!changed) return refused("Login not found. No change.");
+    return {{"status","ok"},{"temporary",true},{"message","Temporary login change applied. Configured logins return at the next URFD restart."}};
+}
+
 nlohmann::json CAdminSocket::HandleCommand(const nlohmann::json &cmd, const std::string &clientAddr)
 {
 	if (!cmd.contains("cmd"))
@@ -337,9 +389,47 @@ nlohmann::json CAdminSocket::HandleCommand(const nlohmann::json &cmd, const std:
 	if (!cmd.contains("token") || !cmd["token"].is_string() || !ValidateToken(cmd["token"]))
 		return {{"status", "error"}, {"code", "auth"}, {"message", "authentication required"}};
 
+	// The WebSocket adapter already implements logout. Allow the native TCP
+	// client to revoke its own validated token even if the broker is offline.
+	if (command == "logout") {
+		RevokeToken(cmd.at("token").get<std::string>());
+		return {{"status","ok"}};
+	}
+	if (!opsbridge::active()) return DispatchNative(cmd,command);
+	const std::string token=cmd.at("token");nlohmann::json who;
+	{
+		std::lock_guard<std::mutex> lock(m_TokenMutex);
+		auto it=m_OpsPrincipals.find(token);
+		if(it==m_OpsPrincipals.end())return {{"status","error"},{"code","auth"}};
+		who=it->second;
+	}
+	auto args=cmd;args.erase("token");
+	auto gate=opsbridge::rpc({{"op","run"},{"who",who},{"args",args}});
+	if(gate.value("code","")=="auth")RevokeToken(token);
+	if(gate.value("route","")!="native" || gate.value("status","")!="ok")return gate;
+	nlohmann::json result;
+	try {
+		if(command=="identity_get"||command=="identity_set") result=stationid::admin(args,who.value("owner",false) && who.value("pinned",false));
+		else if(command=="station_get"||command=="station_set"||command=="audio_get"||command=="audio_set") result=opsradio::command(args);
+		else if(command=="guard_get" || command=="guard_save" || command=="guard_action") result=protection::command(args);
+		else if (command=="mmdvm_user_add" || command=="mmdvm_user_remove" ||
+		         command=="svxs_user_add" || command=="svxs_user_remove") result=TemporaryLogin(args,command);
+		else result=DispatchNative(cmd,command);
+	} catch (...) {result={{"status","error"},{"message","Invalid request"}};}
+	if(gate.contains("event"))opsbridge::rpc({{"op","finish"},{"event",gate["event"]},{"success",result.value("status","")=="ok"}});
+	return result;
+}
+
+nlohmann::json CAdminSocket::DispatchNative(const nlohmann::json &cmd,const std::string &command)
+{
+	if (command == "fm_get" || command == "fm_save") return fmpriority::admin(cmd, command == "fm_save");
+	if (command == "ysf_return_status") return yreturn::status();
+	if (command == "ysf_return_get" || command == "ysf_return_save")
+		return yreturn::admin(cmd,command == "ysf_return_save");
 	if (command == "aprs_get" || command == "aprs_save" || command == "aprs_login_save")
 		return AprsControl(cmd);
-
+	if (opsbridge::active() && (command == "whitelist_add" || command == "whitelist_remove" || command == "blacklist_add" || command == "blacklist_remove"))
+		return {{"status","error"},{"code","read_only"},{"message","Radio access lists are read-only here."}};
 	if (command == "tg_add")
 		return CmdTGAdd(cmd);
 	else if (command == "tg_remove")
@@ -489,7 +579,13 @@ nlohmann::json CAdminSocket::CmdAuth(const nlohmann::json &cmd, const std::strin
 	};
 	const std::string user = cmd.contains("user") && cmd["user"].is_string() ? cmd["user"].get<std::string>() : std::string();
 	const bool userOk = same(user, m_User) || m_User.empty();
-	const bool match = !m_Password.empty() && same(pw, m_Password) && userOk;
+	bool match = !m_Password.empty() && same(pw, m_Password) && userOk;
+	nlohmann::json principal;
+	if (opsbridge::active()) {
+		auto login=opsbridge::rpc({{"op","login"},{"owner",match},{"name",user},{"reserved",m_User},{"password",match?std::string():pw}});
+		match=login.value("status","")=="ok" && login.contains("principal");
+		if(match)principal=login.at("principal");
+	}
 	if (!match)
 	{
 		std::lock_guard<std::mutex> lock(m_TokenMutex);
@@ -516,13 +612,14 @@ nlohmann::json CAdminSocket::CmdAuth(const nlohmann::json &cmd, const std::strin
 	{
 		std::lock_guard<std::mutex> lock(m_TokenMutex);
 		m_AuthFailures.erase(clientAddr);
+		if(opsbridge::active())m_OpsPrincipals[token]=principal;
 		m_Tokens[token] = std::chrono::steady_clock::now() + std::chrono::seconds(ADMIN_TOKEN_TTL_SECONDS);
 
 		// Purge expired tokens (now: of this login, above)
 		for (auto it = m_Tokens.begin(); it != m_Tokens.end(); )
 		{
 			if (now >= it->second)
-				it = m_Tokens.erase(it);
+				{ m_OpsPrincipals.erase(it->first); it = m_Tokens.erase(it); }
 			else
 				++it;
 		}
@@ -549,7 +646,7 @@ nlohmann::json CAdminSocket::Execute(const nlohmann::json &cmd, const std::strin
 void CAdminSocket::RevokeToken(const std::string &token)
 {
 	std::lock_guard<std::mutex> lock(m_TokenMutex);
-	m_Tokens.erase(token);
+	m_Tokens.erase(token); m_OpsPrincipals.erase(token);
 }
 
 // a valid token counts as used: it runs out an hour after its last command
@@ -562,7 +659,7 @@ bool CAdminSocket::ValidateToken(const std::string &token)
 	const auto now = std::chrono::steady_clock::now();
 	if (now >= it->second)
 	{
-		m_Tokens.erase(it);
+		m_OpsPrincipals.erase(token); m_Tokens.erase(it);
 		return false;
 	}
 	it->second = now + std::chrono::seconds(ADMIN_TOKEN_TTL_SECONDS);

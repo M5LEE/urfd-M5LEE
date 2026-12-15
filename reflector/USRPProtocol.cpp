@@ -23,8 +23,11 @@
 #include "USRPProtocol.h"
 
 #include "Global.h"
+#include "OperatorRadio.h"
 #include "Utils.h"
 #include "RejectLog.h"
+#include "FmPriority.h"
+#include <algorithm>
 
 // chan_usrp's struct _chan_usrp_bufhdr (32 bytes): "USRP", then seq, memory,
 // keyup, talkgroup, type, mpxid and reserved, each a network order u32; a voice
@@ -65,6 +68,7 @@ bool CUSRPProtocol::Initialize(const char *type, const EProtocol ptype, const ui
 	std::streampos size;
 
 	// base class, create the listing port for the read-write client
+	fmpriority::load();
 	if (! CProtocol::Initialize(type, ptype, port, has_ipv4, has_ipv6))
 		return false;
 
@@ -158,77 +162,159 @@ bool CUSRPProtocol::Initialize(const char *type, const EProtocol ptype, const ui
 ////////////////////////////////////////////////////////////////////////////////////////
 // task
 
-void CUSRPProtocol::Task(void)
+void CUSRPProtocol::Dispatch(CBuffer &Buffer, CIp &Ip)
 {
-	CBuffer   Buffer;
-	CIp       Ip;
-	CCallsign Callsign;
-	std::unique_ptr<CDvFramePacket>  Frame;
-
-	// handle incoming packets
-	if ( ReceiveDS(Buffer, Ip, WaitTime()) )
+    CCallsign Callsign;
+    std::unique_ptr<CDvFramePacket> Frame;
+	// crack the packet
+	if ( IsValidDvPacket(Buffer, 0, Frame) )
 	{
-		// crack the packet
-		if ( IsValidDvPacket(Buffer, 0, Frame) )
+		// the voice opens a stream if the TEXT packet didn't
+		auto sid = OpenStreamIdOf(Ip);
+		if ( !sid )
 		{
-			// the voice opens a stream if the TEXT packet didn't
-			auto sid = OpenStreamIdOf(Ip);
-			if ( !sid )
+			// the talker SET_INFO announced, else the node itself
+			CCallsign my(m_HasTalker ? m_Talker : m_Callsign);
+			if ( 0 == my.GetDmrid() )
 			{
-				// the talker SET_INFO announced, else the node itself
-				CCallsign my(m_HasTalker ? m_Talker : m_Callsign);
-				if ( 0 == my.GetDmrid() )
-				{
-					g_LDid.Lock();
-					auto id = g_LDid.FindDmrid(my.GetKey());
-					g_LDid.Unlock();
-					my.SetDmrid(id, false);
-				}
-				sid = OpenStream(my, Ip);
+				g_LDid.Lock();
+				auto id = g_LDid.FindDmrid(my.GetKey());
+				g_LDid.Unlock();
+				my.SetDmrid(id, false);
 			}
-			// nothing after the unkey goes into the ending stream
-			if ( sid && !m_EndedStreams.count(sid) )
+			// The configured bridge callsign was created without an ID lookup.
+			// Resolve it at stream start, after the NXDN database is available.
+			// A SET_INFO talker must never inherit the bridge's ID.
+			if ( !m_HasTalker && 0 == my.GetNXDNid() )
 			{
-				// push the packet
-				Frame->SetStreamId(sid);
-				OnDvFramePacketIn(Frame, &Ip);
+				g_LNid.Lock();
+				auto id = g_LNid.FindNXDNid(my.GetKey());
+				g_LNid.Unlock();
+				my.SetNXDNid(id, false);
 			}
+			sid = OpenStream(my, Ip);
 		}
-		else if ( IsValidDvHeaderPacket(Buffer, Callsign) )
+		// nothing after the unkey goes into the ending stream
+		if ( sid && !m_EndedStreams.count(sid) )
 		{
-			// DVSwitch announces the talker before the voice
-			m_HasTalker = Callsign.IsValid();
-			if ( m_HasTalker )
-			{
-				m_Talker = Callsign;
-				if ( !OpenStreamIdOf(Ip) )
-					OpenStream(m_Talker, Ip);
-			}
-		}
-		else if ( IsValidDvLastPacket(Buffer) )
-		{
-			// the unkey ends the stream with a silent last frame
-			m_HasTalker = false;
-			auto sid = OpenStreamIdOf(Ip);
-			if ( sid && !m_EndedStreams.count(sid) )
-			{
-				int16_t silence[160] = {};
-				Frame = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(silence, sid, true));
-				m_EndedStreams.insert(sid);
-				OnDvFramePacketIn(Frame, &Ip);
-			}
-		}
-		else
-		{
-			// invalid packet: the first of an address each hour
-			if (RejectLog("USRP: unknown packets", Ip.GetAddress()))
-			{
-				std::string title("Unknown USRP packet from ");
-				title += Ip.GetAddress();
-				Buffer.Dump(title);
-			}
+			// push the packet
+			Frame->SetStreamId(sid);
+			OnDvFramePacketIn(Frame, &Ip);
 		}
 	}
+	else if ( IsValidDvHeaderPacket(Buffer, Callsign) )
+	{
+		// DVSwitch announces the talker before the voice
+		m_HasTalker = Callsign.IsValid();
+		if ( m_HasTalker )
+		{
+			m_Talker = Callsign;
+			if ( !OpenStreamIdOf(Ip) )
+				OpenStream(m_Talker, Ip);
+		}
+	}
+	else if ( IsValidDvLastPacket(Buffer) )
+	{
+		// the unkey ends the stream with a silent last frame
+		m_HasTalker = false;
+		auto sid = OpenStreamIdOf(Ip);
+		if ( sid && !m_EndedStreams.count(sid) )
+		{
+			int16_t silence[160] = {};
+			Frame = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(silence, sid, true));
+			m_EndedStreams.insert(sid);
+			OnDvFramePacketIn(Frame, &Ip);
+		}
+	}
+	else
+	{
+		// invalid packet: the first of an address each hour
+		if (RejectLog("USRP: unknown packets", Ip.GetAddress()))
+		{
+			std::string title("Unknown USRP packet from ");
+			title += Ip.GetAddress();
+			Buffer.Dump(title);
+		}
+	}
+}
+
+// One transmitting USRP interface. Timestamp the entire over before it can
+// create a reflector header, including metadata, audio and the PTT release.
+// Never block the protocol task, TC, digital inputs, or any routing thread.
+void CUSRPProtocol::CancelPending()
+{
+    if (!pending.empty()) ++fmpriority::cancelled;
+    pending.clear(); fmpriority::queued=0;
+    suppressed=keyed;
+    m_HasTalker=false;
+}
+
+void CUSRPProtocol::Schedule(CBuffer &buf, CIp &ip)
+{
+    const bool end=IsValidDvLastPacket(buf);
+    const bool start=buf.size()==352 && IsUSRP(buf) &&
+        ((GetU32BE(buf.data()+20)==USRP_TYPE_VOICE && !end) ||
+         (GetU32BE(buf.data()+20)==USRP_TYPE_TEXT && buf.data()[32]==TLV_TAG_SET_INFO));
+    if (!start && !end) { Dispatch(buf,ip); return; }
+    const auto now=Clock::now();
+    if (now-lastInput>std::chrono::milliseconds(1600)) keyed=false;
+    const bool first=!keyed;
+    if (first) {
+        if (end) { if(pending.empty()) Dispatch(buf,ip); return; }
+        const auto policy=std::atomic_load(&fmpriority::current);
+        hold=policy && policy->enabled ? policy->ms : 0;
+        if (hold || !pending.empty()) {
+            auto client=g_Reflector.GetClients()->FindClient(ip,EProtocol::usrp);
+            g_Reflector.ReleaseClients();
+            if (!client) return;
+        }
+        sender=ip; suppressed=false;
+    } else if ((hold || !pending.empty()) && sender!=ip) return;
+    lastInput=now; keyed=!end;
+    if (suppressed) return;
+    if (!hold && pending.empty()) { Dispatch(buf,ip); return; }
+    if (pending.size()>=96) { CancelPending(); return; }
+    // Do not overtake an earlier release when the delay is reduced mid-call.
+    if (first && !pending.empty()) {
+        int prior=int(std::chrono::duration_cast<std::chrono::milliseconds>(pending.back().due-pending.back().received).count());
+        hold=std::max(hold,prior);
+    }
+    pending.push_back({now,now+std::chrono::milliseconds(hold),buf,ip,first});
+    fmpriority::queued=pending.size();
+}
+
+void CUSRPProtocol::Drain()
+{
+    while(!pending.empty()) {
+        auto &p=pending.front();
+        auto channel=g_Reflector.GetStream(m_Module);
+        if (!channel || (channel->IsOpen() && !OpenStreamIdOf(p.from))) { CancelPending(); return; }
+        const auto now=Clock::now();
+        if (now<p.due) break;
+        if (now-p.due>std::chrono::milliseconds(120)) { CancelPending(); return; }
+        Dispatch(p.data,p.from);
+        if (p.first) {
+            if (!OpenStreamIdOf(p.from)) { CancelPending(); return; }
+            ++fmpriority::delayed;
+            fmpriority::lastMs=std::chrono::duration_cast<std::chrono::milliseconds>(now-p.received).count();
+        }
+        pending.pop_front(); fmpriority::queued=pending.size();
+    }
+}
+
+void CUSRPProtocol::Task(void)
+{
+    CBuffer Buffer;
+    CIp Ip;
+    Drain();
+    int wait=WaitTime();
+    if (!pending.empty()) {
+        const auto left=std::chrono::ceil<std::chrono::milliseconds>(pending.front().due-Clock::now()).count();
+        wait=std::clamp(int(left),0,10);
+    }
+    if (ReceiveDS(Buffer,Ip,wait)) Schedule(Buffer,Ip);
+    Drain();
+
 
 	// handle end of streaming timeout
 	CheckStreamsTimeout();
@@ -364,6 +450,7 @@ bool CUSRPProtocol::IsValidDvPacket(const CBuffer &Buffer, uint16_t sid, std::un
 			pcm[i] = int16_t((Buffer.data()[32+(i*2)+1] << 8) | Buffer.data()[32+(i*2)]);
 		}
 		CUtils::ApplyGain(pcm, 160, m_RxGainNum);
+		if (auto db=opsradio::gain(true)) CUtils::ApplyGain(pcm,160,CUtils::GainFromDb(db));
 
 		frame = std::unique_ptr<CDvFramePacket>(new CDvFramePacket(pcm, sid, false));
 		return true;
@@ -440,6 +527,7 @@ void CUSRPProtocol::EncodeUSRPPacket(const CDvHeaderPacket &/*Header*/, const CD
 		int16_t pcm[160];
 		memcpy(pcm, DvFrame.GetCodecData(ECodecType::usrp), sizeof(pcm));
 		CUtils::ApplyGain(pcm, 160, m_TxGainNum);
+		if (auto db=opsradio::gain(false)) CUtils::ApplyGain(pcm,160,CUtils::GainFromDb(db));
 		// the samples little endian, whatever the host is
 		for (int i = 0; i < 160; i++)
 		{

@@ -29,6 +29,8 @@
 #include "YSFNative.h"
 #include "Global.h"
 #include "YsfGain.h"
+#include "YsfVisits.h"
+#include "StationId.h"
 
 #define REG_NAME_SIZE 16
 #define REG_DESC_SIZE 14
@@ -48,6 +50,7 @@ bool CYsfProtocol::Initialize(const char *type, const EProtocol ptype, const uin
 	// config data
 	m_AutolinkModule = g_Configure.GetAutolinkModule(g_Keys.ysf.autolinkmod);
 	m_EnableDGID = g_Configure.GetBoolean(g_Keys.ysf.enabledgid);
+	if (m_EnableDGID) yreturn::load();
 	m_RegistrationId = g_Configure.GetUnsigned(g_Keys.ysf.ysfreflectordb.id);
 	m_RegistrationName.assign(g_Configure.GetString(g_Keys.ysf.ysfreflectordb.name));
 	m_RegistrationDesc.assign(g_Configure.GetString(g_Keys.ysf.ysfreflectordb.description));
@@ -232,6 +235,7 @@ void CYsfProtocol::Task(void)
 
 	// handle queue from reflector
 	HandleQueue();
+	if (m_EnableDGID) yreturn::check();
 
 	// keep client alive
 	if ( m_LastKeepaliveTime.time() > YSF_KEEPALIVE_PERIOD )
@@ -270,11 +274,16 @@ void CYsfProtocol::OnDvHeaderPacketIn(std::unique_ptr<CDvHeaderPacket> &Header, 
 			// get client callsign
 			rpt1 = client->GetCallsign();
 
+            char selected=client->GetReflectorModule();
+            if(m_EnableDGID&&(dgid==0||(dgid>=10&&dgid<=35)))selected=dgid==0?'A':'A'+dgid-10;
+            if(!stationid::admit(client,my.GetBase(),0,selected)){g_Reflector.ReleaseClients();return;}
 			// module selection by DGID
-			if (m_EnableDGID && dgid >= 10 && dgid <= 35) {
-				char newModule = 'A' + (dgid - 10);
+			if (m_EnableDGID && (dgid == 0 || (dgid >= 10 && dgid <= 35))) {
+				char newModule = dgid == 0 ? 'A' : 'A' + (dgid - 10);
 				if (client->GetReflectorModule() != newModule) {
 					std::cout << "YSF: DGID module switch for " << client->GetCallsign() << " from " << client->GetReflectorModule() << " to " << newModule << std::endl;
+					yreturn::note(client,newModule,false);
+					yreturn::cancel(client);
 					client->SetReflectorModule(newModule);
 				}
 			}
@@ -291,6 +300,9 @@ void CYsfProtocol::OnDvHeaderPacketIn(std::unique_ptr<CDvHeaderPacket> &Header, 
 				// keep the handle
 				m_Streams[stream->GetStreamId()] = stream;
 				CYsfNative::Begin(stream->GetStreamId(), m, native, my);
+				// Only an admitted DG-ID transmission creates a visit, never a poll or a WIRES-X link.
+				if (m_EnableDGID && (dgid == 0 || (dgid >= 10 && dgid <= 35)))
+					yreturn::start(client, m);
 			}
 		}
 		// release
@@ -565,6 +577,8 @@ bool CYsfProtocol::IsValidDvHeaderPacket(const CIp &Ip, const CYSFFICH &Fich, co
 			// and packet
 			header = std::unique_ptr<CDvHeaderPacket>(new CDvHeaderPacket(csMY, CCallsign("CQCQCQ"), rpt1, rpt2, uiStreamId, Fich.getFN()));
 			header->ysfNative = CYsfNative::Header(Fich, Buffer, false);
+            const auto claim=ysfPayload.getDest();
+            stationid::ysfHeader(Ip,csMY.GetBase(),Fich.getCM()==1&&claim.size()==10?claim.substr(5):std::string());
 			// a new transmission: its position (GPS in the data channel) is read again
 			m_Gps.Of(uiStreamId) = CYsfGps{}; // also clear incomplete GPS fragments at new TX
 			if ( Fich.getDT() == YSF_DT_VOICE_FR_MODE )
@@ -594,6 +608,7 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 	// is it DV frame ?
 	if ( Fich.getFI() == YSF_FI_COMMUNICATIONS )
 	{
+		stationid::ysfFrame(Ip,false);
 		// get stream id: the peer's open stream, else a new one (late entry)
 		uint32_t uiStreamId = PeerStreamId(Ip);
 		auto stream = GetStream(uiStreamId, &Ip);
@@ -713,14 +728,12 @@ bool CYsfProtocol::IsValidDvFramePacket(const CIp &Ip, const CYSFFICH &Fich, con
 			if ( got )
 			{
 				// Only an admitted stream from the same endpoint and station, before public rounding.
-				if (stream && stream->IsOpen() && stream->GetStreamId() == uiStreamId)
-				{
-					char sender[YSF_CALLSIGN_LENGTH + 1]{};
-					memcpy(sender, &(Buffer.data()[14]), YSF_CALLSIGN_LENGTH);
-					if (!memchr(sender, 0, YSF_CALLSIGN_LENGTH))
-						localFix(sender, stream->GetModule(), stream->GetUserCallsign().HasSameCallsign(csMY),
-								 lat, lon, "YSF", stream->FixGateway().c_str());
-				}
+                if (stream && stream->IsOpen() && stream->GetStreamId() == uiStreamId) {
+                    char sender[YSF_CALLSIGN_LENGTH+1]{};
+                    memcpy(sender, &(Buffer.data()[14]), YSF_CALLSIGN_LENGTH);
+                    if (!memchr(sender, 0, YSF_CALLSIGN_LENGTH))
+                        localFix(sender,stream->GetModule(),stream->GetUserCallsign().HasSameCallsign(csMY),lat,lon,"YSF",stream->FixGateway().c_str());
+                }
 				g_Reflector.GetUsers()->Location(csMY, lat, lon);
 				g_Reflector.ReleaseUsers();
 			}
@@ -756,6 +769,7 @@ bool CYsfProtocol::IsValidDvLastFramePacket(const CIp &Ip, const CYSFFICH &Fich,
 		// get stream id
 		uint32_t uiStreamId = PeerStreamId(Ip);
 
+		stationid::ysfFrame(Ip,true);
 		// get DV frame: the terminator carries no voice, the last packet is silence
 		{
 			char sz[YSF_CALLSIGN_LENGTH+1];

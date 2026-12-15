@@ -26,6 +26,7 @@
 #include "WiresXCmdHandler.h"
 #include "Global.h"
 #include "ThreadName.h"
+#include "YsfVisits.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // constructor
@@ -185,6 +186,7 @@ void CWiresxCmdHandler::Task(void)
 				client = clients->FindClient(Cmd.GetCallsign(), Cmd.GetIp(), EProtocol::ysf);
 				if ( client )
 				{
+					yreturn::cancel(client);
 					client->SetReflectorModule(cModule);
 				}
 				g_Reflector.ReleaseClients();
@@ -204,6 +206,7 @@ void CWiresxCmdHandler::Task(void)
 				client = clients->FindClient(Cmd.GetCallsign(), Cmd.GetIp(), EProtocol::ysf);
 				if ( client != nullptr )
 				{
+					yreturn::cancel(client);
 					client->SetReflectorModule(' ');
 				}
 				g_Reflector.ReleaseClients();

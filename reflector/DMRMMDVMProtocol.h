@@ -91,6 +91,14 @@ public:
 
 	// user management (thread-safe, called from admin socket)
 	// saved: false when urfd.ini could not be changed (the change holds until a restart)
+	// Protected INI: a specifically confirmed temporary edit cannot write a file or database.
+	bool RuntimeLogin(uint32_t key, const std::string *value)
+	{
+		std::lock_guard<std::mutex> lock(m_PasswordMutex);
+		if (!value) return m_Passwords.erase(key) != 0;
+		m_Passwords[key] = *value;
+		return true;
+	}
 	bool AddUser(uint32_t baseId, const std::string &password, bool *saved = nullptr);
 	bool AddUserByCallsign(const std::string &callsign, const std::string &password, bool *saved = nullptr);
 	// 1 = removed, 0 = not found, -1 = the credential database failed

@@ -19,6 +19,8 @@
 #include "Defines.h"
 #include "Global.h"
 #include "Protocol.h"
+#include "Protection.h"
+#include "OperatorRadio.h"
 #include "Fix.h"
 #include "Clients.h"
 #include "ProtocolNames.h"
@@ -354,7 +356,7 @@ void CProtocol::CheckStreamsTimeout(void)
 	for ( auto it=m_Streams.begin(); it!=m_Streams.end(); )
 	{
 		// its last packet has gone out to the protocols, or it timed out (end lost)?
-		if ( it->second->IsEnded() || it->second->IsExpired() )
+		if ( it->second->IsEnded() || it->second->IsExpired() || protection::cutoff(it->second->GetModule(),it->second->GetStreamId()) || opsradio::stop(it->second->GetUserCallsign().GetBase(),it->second->AirSeconds()) )
 		{
 			// the end out first (a lost one is made up), and sent by this protocol
 			// while the talker is still the master: it doesn't get it back
@@ -526,7 +528,7 @@ std::vector<CIp> CProtocol::Listeners(EProtocol protocol, char module) const
 	CClients *clients = g_Reflector.GetClients();
 	for ( const auto &client : clients->OfProtocol(protocol) )
 	{
-		if ( !client->IsAMaster() && (client->GetReflectorModule() == module) )
+		if ( !client->IsAMaster() && (client->GetReflectorModule() == module) && (protocol!=EProtocol::ysf || protection::rx(module,"YSF",client->GetCallsign().GetBase())) )
 			out.push_back(client->GetIp());
 	}
 	g_Reflector.ReleaseClients();

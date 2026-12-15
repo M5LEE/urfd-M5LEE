@@ -82,6 +82,7 @@ public:
 	char             GetRpt2Module(void) const      { return m_DvHeader.GetRpt2Module(); }
 	CCodecStream    *GetCodecStream(void) const     { return m_CodecStream.get(); }
 	// a D-Star frame's slow data, true with a new DPRS position
+	double AirSeconds() const { return m_AirAge.time(); }
 	bool DprsReportable() const { return m_Dprs.Matches(GetUserCallsign().GetBase()); }
 	// Use the direct ingress on this stream, never a last-heard entry.
 	std::string FixGateway()
@@ -132,6 +133,7 @@ protected:
 	std::atomic<bool>   m_bOpen;
 	std::atomic<uint16_t> m_uiStreamId;
 	uint32_t            m_uiPacketCntr;
+	CTimer              m_AirAge;
 	CTimer              m_LastPacketTime;
 	CDvHeaderPacket     m_DvHeader;
 	mutable std::mutex  m_UserMutex;	// its MY may change while the stream runs

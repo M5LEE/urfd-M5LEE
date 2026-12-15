@@ -1,0 +1,9 @@
+[Unit]
+Description=URFD local control endpoint
+[Socket]
+ListenSequentialPacket=/run/urfd-ops.sock
+SocketMode=0660
+SocketGroup=urfd-ops
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

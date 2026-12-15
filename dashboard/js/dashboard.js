@@ -324,6 +324,14 @@ function shellUpdate() {
 }
 
 // the "also on" box for the other modules on the air: three letters at most, the rest as a count
+// A presentation hook only: preserve the original label and behaviour for every module.
+function cqChannel(m) {
+    return typeof m === 'string' && /^[A-G]$/.test(m) ? ' data-cq="' + m + '"' : '';
+}
+function cqBadge(m, linked) {
+    return '<span class="mod' + (linked ? ' on' : '') + '"' + cqChannel(m) + '>' + h(m) + '</span>';
+}
+
 function alsoOnAir(mods) {
     if (!mods.length) return '';
     var shown = mods.slice(0, 3), more = mods.length - shown.length;
@@ -345,7 +353,7 @@ function strip(show) {
         el.className = 'strip';
         el.setAttribute('aria-live', 'polite');
         el.innerHTML = '<div class="strip-in"><span class="ann">TX</span><b>' + h(air.cs) + '</b>' + (air.name ? '<span>' + h(air.name) + '</span>' : '')
-            + '<span>Module ' + h(air.module) + '</span>' + (air.protocol ? '<span>' + h(modeLabel(air)) + '</span>' : '')
+            + '<span' + cqChannel(air.module) + '>Module ' + h(air.module) + '</span>' + (air.protocol ? '<span>' + h(modeLabel(air)) + '</span>' : '')
             + (air.via ? '<span>via ' + h(air.via) + '</span>' : '') + alsoOnAir(otherOnAir(air.module))
             + '<span class="t" data-since="' + air.time + '"></span></div>';
         return;
@@ -354,7 +362,7 @@ function strip(show) {
     var st = visibleHeard()[0];
     el.innerHTML = st
         ? '<div class="strip-in"><span>Last heard</span><b>' + h(st.cs) + '</b>' + (st.name ? '<span>' + h(st.name) + '</span>' : '')
-            + '<span>Module ' + h(st.module) + '</span>' + (st.protocol ? '<span>' + h(modeLabel(st)) + '</span>' : '')
+            + '<span' + cqChannel(st.module) + '>Module ' + h(st.module) + '</span>' + (st.protocol ? '<span>' + h(modeLabel(st)) + '</span>' : '')
             + '<span class="t">' + formatAgo(st.time) + '</span></div>'
         : '<div class="strip-in"><span>' + (onlyShort('') ? 'Kerchunks hidden' : 'Nobody heard yet') + '</span></div>';
 }
@@ -536,7 +544,7 @@ function lcdPanel(key, air, last, hidden) {
     if (st) {
         out += '<p class="lcd-call">' + h(st.cs) + (st.suffix ? '<small>/' + h(st.suffix) + '</small>' : '')
             + (st.name ? '<span class="lcd-name">' + h(st.name) + '</span>' : '') + '</p>'
-            + '<div class="lcd-ch"><span>Module</span><b>' + h(mod) + '</b></div><dl class="lcd-fields">'
+            + '<div class="lcd-ch"' + cqChannel(mod) + '><span>Module</span><b>' + h(mod) + '</b></div><dl class="lcd-fields">'
             + '<div><dt>Mode</dt><dd>' + (st.protocol ? h(modeLabel(st)) : 'unknown') + '</dd></div>'
             + '<div><dt>Via</dt><dd>' + h(st.via) + '</dd></div>'
             + (st.locator ? '<div><dt>Locator</dt><dd>' + h(st.locator) + '</dd></div>' : '')
@@ -545,7 +553,7 @@ function lcdPanel(key, air, last, hidden) {
             : !air && shortUnreported(st) ? '<div title="' + h(unreportedDetails(st)) + '"><dt>Audio</dt><dd>Short</dd></div>' : '') + '</dl>';
     } else {
         out += '<p class="lcd-call">' + (onlyShort(key) ? 'Only kerchunks' : key ? 'Quiet so far' : 'Waiting for the first call') + '</p>'
-            + (key ? '<div class="lcd-ch"><span>Module</span><b>' + h(key) + '</b></div>' : '');
+            + (key ? '<div class="lcd-ch"' + cqChannel(key) + '><span>Module</span><b>' + h(key) + '</b></div>' : '');
     }
     return out + '</div>';
 }
@@ -563,8 +571,8 @@ URF.pages.users = {
         if (!f) filter = { m: null, cs: '' };
         el.addEventListener('click', function (e) {
             var k = e.target.closest('#keys button.key');
-            if (k) { filter.m = (filter.m === k.dataset.m) ? null : k.dataset.m; applyFilter(); return; }
-            if (e.target.closest('#f-clear')) { filter = { m: null, cs: '' }; $('f-call').value = ''; applyFilter(); }
+            if (k) { filter.m = (filter.m === k.dataset.m) ? null : k.dataset.m; applyFilter(); syncModuleLink(); return; }
+            if (e.target.closest('#f-clear')) { filter = { m: null, cs: '' }; $('f-call').value = ''; applyFilter(); syncModuleLink(); }
             if (e.target.closest('#f-short')) {
                 hideShort = !hideShort;
                 try { localStorage.setItem('urf-hide-short', hideShort ? '1' : '0'); } catch (e2) {}
@@ -598,8 +606,8 @@ URF.pages.users = {
             var cls = 'key' + (nodes > 0 ? ' busy' : '') + (tx ? ' tx' : '');
             var label = 'Module ' + m + (name ? ', ' + name : '') + ', ' + nodes + (nodes === 1 ? ' node' : ' nodes') + (tx ? ', transmitting' : '');
             var inner = '<i class="led"></i><span class="l">' + h(m) + '</span><span class="n">' + nodes + '</span><span class="d">' + h(name) + '</span>';
-            out += f ? '<button type="button" class="' + cls + '" data-m="' + h(m) + '" aria-pressed="false" aria-label="' + h(label) + '" title="' + h(label) + '">' + inner + '</button>'
-                     : '<div class="' + cls + '" aria-label="' + h(label) + '" title="' + h(label) + '" role="img">' + inner + '</div>';
+            out += f ? '<button type="button" class="' + cls + '"' + cqChannel(m) + ' data-m="' + h(m) + '" aria-pressed="false" aria-label="' + h(label) + '" title="' + h(label) + '">' + inner + '</button>'
+                     : '<div class="' + cls + '"' + cqChannel(m) + ' aria-label="' + h(label) + '" title="' + h(label) + '" role="img">' + inner + '</div>';
             n++;
         });
         while (n === 0 || n % cols) { out += '<span class="key blank" aria-hidden="true"></span>'; n++; }
@@ -614,7 +622,7 @@ URF.pages.users = {
                 + '<td class="state">' + (isLive ? '<span class="txtag">TX</span>' : '') + '</td>'
                 + '<td class="cs"><a href="https://www.qrz.com/db/' + encodeURIComponent(st.cs) + '" target="_blank" rel="noopener">' + h(st.cs) + '</a>'
                 + (st.suffix ? '<span class="sfx">/' + h(st.suffix) + '</span>' : '') + (st.name ? '<span class="op">' + h(st.name) + '</span>' : '') + countryTag(st.cs) + '</td>'
-                + '<td class="m"><span class="mod' + (linkedNodes(st.module).length ? ' on' : '') + '">' + h(st.module) + '</span></td>'
+                + '<td class="m">' + cqBadge(st.module, linkedNodes(st.module).length) + '</td>'
                 + '<td class="p">' + h(modeLabel(st)) + '</td><td class="v">' + h(st.via) + '</td>'
                 + '<td class="meta">' + h((modeLabel(st) + (st.via ? ' via ' + st.via : '')).trim())
                 + (st.audio && !isLive ? ' \u00b7 <span class="lvl-m' + (st.verdict.short ? ' short' : SEV[st.verdict.sev]) + '">' + st.verdict.w + (audioLevel(st.audio, st.verdict) ? ', ' + audioLevel(st.audio, st.verdict) : '') + '</span>'
@@ -634,6 +642,15 @@ URF.pages.users = {
         applyFilter();
     }
 };
+
+// Keep a shared module URL accurate when the user switches or clears it.
+function syncModuleLink() {
+    var url = new URL(location.href);
+    if (!/^[A-G]$/.test(url.searchParams.get('module') || '')) return;
+    if (filter.m) url.searchParams.set('module', filter.m);
+    else url.searchParams.delete('module');
+    history.replaceState(history.state, '', url);
+}
 
 function applyFilter() {
     var input = $('f-call');
@@ -723,7 +740,7 @@ URF.pages.modules = {
         mods.forEach(function (m) {
             var info = S.modules[m], nodes = linkedNodes(m), air = S.onAir[m];
             var val = function (v) { return (v === undefined || v === null || v === '') ? missing() : h(v); };
-            out += '<tr><td class="nw"><span class="mod' + (nodes.length ? ' on' : '') + '">' + h(m) + '</span>' + (air ? ' <span class="txtag" title="' + h(air.cs) + ' is transmitting">TX</span>' : '') + '</td>'
+            out += '<tr><td class="nw">' + cqBadge(m, nodes.length) + (air ? ' <span class="txtag" title="' + h(air.cs) + ' is transmitting">TX</span>' : '') + '</td>'
                 + '<td>' + (info.description ? h(info.description) : missing()) + (info.echo ? ' <span class="muted">(echo test)</span>' : '') + '</td>'
                 + '<td class="r">' + nodes.length + '</td>'
                 + (showDmrPlus ? '<td>' + val(info.DMRplus) + '</td>' : '') + (showYsf ? '<td>' + val(info.YSFDGID) + (info.ysf_vw ? ' <span class="tag" title="' + (info.transcoded ? 'VW transmissions go out as VW; everything else as DN' : 'No transcoder: VW and P25 transmissions go out as VW') + '">VW</span>' : '') + '</td>' : '')
@@ -773,7 +790,7 @@ function nodeModules(n) {
     var slot = function (mods, ts, key) {
         var dyn = n[key + '_dynamic'], until = n[key + '_expires'];
         return mods.split('').map(function (m) {
-            var box = '<span class="mod on">' + h(m) + '</span>';
+            var box = cqBadge(m, true);
             if (m !== dyn || !until) return box;
             return box + ' <span class="muted" title="Dynamic, unlinks without a call on it" data-until="' + (until | 0) + '">' + formatMmSs(until - now()) + '</span>';
         }).join(' ') + ' <span class="muted">' + ts + '</span>';
@@ -782,7 +799,7 @@ function nodeModules(n) {
     if (n.ts1) out.push(slot(n.ts1, 'TS1', 'ts1'));
     if (n.ts2) out.push(slot(n.ts2, 'TS2', 'ts2'));
     if (out.length) return out.join(' ');
-    return '<span class="mod on">' + h(String(n.reflector_module || '').trim()) + '</span>';
+    return cqBadge(String(n.reflector_module || '').trim(), true);
 }
 
 URF.pages.repeaters = {
@@ -870,7 +887,7 @@ URF.pages.peers = {
         list.forEach(function (p) {
             var name = csParts(p.callsign).base;
             var mods = String(p.modules || '').toUpperCase().replace(/[^A-Z]/g, '').split('').filter(Boolean).map(function (m) {
-                return '<span class="mod' + (linkedNodes(m).length ? ' on' : '') + '">' + h(m) + '</span>';
+                return cqBadge(m, linkedNodes(m).length);
             });
             out += '<tr>' + dashboardLink(name, urls[name] || '') + '<td>' + h(p.protocol) + '</td><td>' + (mods.length ? mods.join(' ') : '<span class="muted">none</span>') + '</td>'
                 + '<td class="r" title="' + h(formatDate(p.last_heard_time)) + '">' + formatAgo(p.last_heard_time) + '</td>'
@@ -1007,6 +1024,12 @@ function route() {
     var show = new URLSearchParams(location.search).get('show') || 'users';
     if (show === 'modulesd') show = 'modules';   // the old module overview is part of Modules now
     if (pageNames.indexOf(show) < 0 || !URF.pages[show]) show = 'users';
+    // Honour explicit module links on initial navigation and Back.
+    var requested = new URLSearchParams(location.search).get('module');
+    if (show === 'users' && /^[A-G]$/.test(requested || '')) {
+        filter = { m: requested, cs: '' };
+        if (show === currentName) applyFilter();
+    }
     if (show === currentName) return;
     if (current && current.unmount) current.unmount();
     currentName = show;

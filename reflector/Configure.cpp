@@ -1760,6 +1760,11 @@ bool CConfigure::ReadData(const std::string &path)
 			data[key] = def;
 	}
 
+    // The shared WS stream has anonymous subscribers. It can never be an
+    // owner-only endpoint, even when restoring a legacy ShowFullIP config.
+    data[g_Keys.dashboard.linksip]="HideIP";
+    data[g_Keys.dashboard.peersip]="HideIP";
+
 	// TS1 / TS2 = <modules> in an MMDVMClient section: each module's talkgroup
 	// ([Modules] TG<M>) on that timeslot, as if written TG<number> = <module>,TS<n>
 	for (unsigned n = 1; n <= MMDVMCLI_MAX_INSTANCES; n++)

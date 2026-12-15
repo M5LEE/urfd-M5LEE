@@ -18,7 +18,10 @@
 
 
 #include "Timer.h"
+#include "Protection.h"
+#include "StationId.h"
 #include "Global.h"
+#include "OperatorRadio.h"
 #include "Plugins.h"
 #include "ThreadName.h"
 
@@ -45,6 +48,7 @@ CGateKeeper::~CGateKeeper()
 bool CGateKeeper::Init(void)
 {
 
+	stationid::init();
 	// load lists from files
 	m_WhiteSet.LoadFromFile(g_Configure.GetString(g_Keys.files.white));
 	m_BlackSet.LoadFromFile(g_Configure.GetString(g_Keys.files.black));
@@ -83,6 +87,8 @@ void CGateKeeper::Close(void)
 
 bool CGateKeeper::MayLink(const CCallsign &callsign, const CIp &ip, EProtocol protocol, char *modules) const
 {
+	if (protocol!=EProtocol::urf && protocol!=EProtocol::xlxpeer && protocol!=EProtocol::usrp && protocol!=EProtocol::ysfclient && protocol!=EProtocol::dcsclient && protocol!=EProtocol::dextraclient && protocol!=EProtocol::dplusclient && protocol!=EProtocol::mmdvmclient && protocol!=EProtocol::svxreflector && !stationid::link(ip))return false;
+	if (opsradio::reject(callsign.GetBase(),true) || !protection::link(callsign.GetBase(),ProtocolName(protocol))) return false;
 	bool ok;
 	const std::string base(callsign.GetBase());
 

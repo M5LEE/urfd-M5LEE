@@ -35,6 +35,8 @@ private:
 	// Command dispatch
 	nlohmann::json HandleCommand(const nlohmann::json &cmd, const std::string &clientAddr);
 
+	nlohmann::json DispatchNative(const nlohmann::json &cmd, const std::string &command);
+	std::unordered_map<std::string,nlohmann::json> m_OpsPrincipals; // protected by m_TokenMutex
 	// Auth
 	nlohmann::json CmdAuth(const nlohmann::json &cmd, const std::string &clientAddr);
 	std::string GenerateToken(void);

@@ -19,6 +19,17 @@ from forward import endpoint, login, ms
 BASE = u.PUBLISH
 
 
+def report(call, mode, module, path="/run/urfd-ops/reports"):
+    """Optional local submission notice; never send coordinates or retry."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as d:
+            d.setblocking(False)
+            info = dict(call=call + "-1", mode=mode, module=module)
+            d.sendto(json.dumps(info).encode(), path)
+    except OSError:
+        pass
+
+
 def emit(conn, raw, expected, gate, since):
     if expected.get("mode") != "live" or not re.fullmatch(
         rb"[A-Z0-9]{3,6} -?\d{1,2}\.\d{6} -?\d{1,3}\.\d{6} \d{1,16} (YSF|DSTAR|DMR|M17) [A-Z](?: (?:-|[A-Z0-9]{3,8}))?",
@@ -44,6 +55,8 @@ def emit(conn, raw, expected, gate, since):
     if u.load() != expected or not 0 <= ms() - int(stamp) <= 5000:
         return False
     conn.sendall((line + "\r\n").encode("ascii"))
+    if os.getenv("URFD_REPORTS") == "1":
+        report(call, origin, module)
     return True
 
 
