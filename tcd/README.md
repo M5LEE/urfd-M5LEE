@@ -42,7 +42,7 @@ The measurements and listening tests behind the defaults are in [docs/MEASUREMEN
 The easiest way: the setup script in the repository root installs reflector and transcoder together, or the transcoder alone on a second machine, asks a few questions and writes `tcd.ini`. See [docs/INSTALL.md](../docs/INSTALL.md).
 
 ```bash
-git clone https://github.com/jcmerg/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-ng.git urfd
 cd urfd
 sudo ./setup.sh
 ```
@@ -52,7 +52,7 @@ sudo ./setup.sh
 To build and install only the transcoder:
 
 ```bash
-git clone https://github.com/jcmerg/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-ng.git urfd
 cd urfd
 sudo bash tcd/build.sh
 ```

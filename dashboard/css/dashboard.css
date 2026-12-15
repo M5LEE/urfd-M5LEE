@@ -277,6 +277,10 @@ details.nodes li span { color: var(--graphite); font-size: var(--fs-xs); margin-
 .foot .wrap { padding-block: 1.25rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem 2rem; font-size: var(--fs-xs); color: var(--graphite); }
 .foot .foot-end { display: flex; align-items: center; gap: 1.25rem; margin-left: auto; }
 .foot .gh { display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; }
+.foot .project-credits { display: flex; flex-wrap: wrap; gap: 0.35rem 1.35rem; max-width: 100%; }
+.foot .project-credits > span { white-space: nowrap; }
+.foot .project-credits a { font-weight: 600; }
+.foot .gh, .foot .foot-end { min-width: 0; max-width: 100%; }
 .foot .gh svg { flex: none; opacity: 0.7; }
 .foot .gh:hover { color: var(--ink); }
 .foot .gh:hover svg { opacity: 1; }

@@ -69,7 +69,7 @@ Run each part one way only: tcd either as a container or with `tcd/build.sh`, ur
 The image is built from the checkout; configuration and state stay outside it in `$URFD_DATA`, so a `git pull` never touches them. Details on the image: [docker/README.md](../docker/README.md).
 
 ```bash
-git clone https://github.com/jcmerg/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-ng.git urfd
 cd urfd
 
 # configuration; the paths in the template are already the ones inside the container
@@ -100,7 +100,7 @@ sudo docker restart urfd                   # everything else
 ## Reflector without Docker
 
 ```bash
-git clone https://github.com/jcmerg/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-ng.git urfd
 cd urfd
 sudo bash reflector/build.sh            # with OpenDHT
 sudo bash reflector/build.sh --no-dht   # where libopendht-dev is not available

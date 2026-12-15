@@ -2,14 +2,18 @@
 
 [English](README.md) | **Deutsch**
 
-Basiert auf [urfd](https://github.com/n7tae/urfd) von Thomas Early N7TAE, mit erweiterten Funktionen, dem hybriden Transcoder [tcd](tcd/) und einem Setup-Script, das beides installiert.
+**Änderungen von [M5LEE](https://github.com/M5LEE/urfd-ng)**
+
+Dieser Fork basiert auf [urfd-ng](https://github.com/jcmerg/urfd-ng) von Jens-Christian Merg (DL4JC) und dem ursprünglichen [urfd](https://github.com/n7tae/urfd) von Thomas A. Early (N7TAE).
+
+Das Setup-Script installiert den Reflektor und den hybriden Transcoder [tcd](tcd/).
 
 **Version 4.46.3** (urfd, tcd und Dashboard)
 
 **Neu hier? Mit dem Setup-Script installieren, siehe [docs/INSTALL.de.md](docs/INSTALL.de.md):**
 
 ```bash
-git clone https://github.com/jcmerg/urfd-ng.git urfd && cd urfd && sudo ./setup.sh
+git clone https://github.com/M5LEE/urfd-ng.git urfd && cd urfd && sudo ./setup.sh
 ```
 
 <p align="center">
@@ -59,7 +63,7 @@ urfd läuft im Dual-Stack (IPv4 + IPv6) und koppelt sich mit anderen URF-, XLX-,
 `setup.sh` stellt ein paar Fragen, schreibt `urfd.ini` und `tcd.ini`, installiert bei Bedarf Docker und baut und startet alles. Reflektor und Dashboard laufen in Docker, der Transcoder in Docker oder mit systemd, mit AMBE-Geräten oder in Software mit einem [Codec-Plugin](tcd/README.de.md#codec-plugins), auf demselben oder einem zweiten Rechner. Erneut aufgerufen, oder mit `sudo ./setup.sh update`, aktualisiert es und behält die Konfiguration.
 
 ```bash
-git clone https://github.com/jcmerg/urfd-ng.git urfd
+git clone https://github.com/M5LEE/urfd-ng.git urfd
 cd urfd
 sudo ./setup.sh
 ```
@@ -212,7 +216,7 @@ Nur ausgehend, nichts zu öffnen: SvxReflector (zum Port des SvxLink-Servers, me
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Wie ein Plugin auf der Admin-Seite erscheint |
 | [tcd/README.de.md](tcd/README.de.md) | Der Transcoder |
 
-Was sich in jeder Version geändert hat, steht in den [Release Notes](https://github.com/jcmerg/urfd-ng/releases).
+Siehe [Änderungen im M5LEE-Fork](https://github.com/M5LEE/urfd-ng/commits/main/) und die [Release Notes des ursprünglichen Projekts](https://github.com/jcmerg/urfd-ng/releases).
 
 ## Unterschiede zum Original-urfd
 

@@ -7,7 +7,7 @@
 'use strict';
 
 var DASHBOARD_VERSION = '4.44.2';   // the urfd-ng release (urfd, tcd and dashboard share one version)
-var REPO_URL = 'https://github.com/jcmerg/urfd-ng';
+var REPO_URL = 'https://github.com/M5LEE/urfd-ng';
 
 var $ = function (id) { return document.getElementById(id); };
 
@@ -298,14 +298,14 @@ function shell() {
     var name = reflectorName(), d = options();
     $('brand-name').textContent = name || 'URF';
     document.title = (name ? name + ' ' : '') + 'Universal Reflector';
-    // the release this reflector runs, or the repository while the version is not known yet
+    // The running version is not necessarily a release tag in this fork.
     var ver = S.info && S.info.version ? String(S.info.version) : '';
-    var url = ver ? REPO_URL + '/releases/tag/v' + encodeURIComponent(ver) : REPO_URL;
+    var url = REPO_URL;
     $('version').innerHTML = ver ? '<a href="' + h(url) + '" target="_blank" rel="noopener">urfd-ng ' + h(ver) + '</a>' : 'urfd-ng ' + DASHBOARD_VERSION;
     // missing in an index.html of before 3.1.6 a cache may still hand out
     var link = $('source-link'), text = $('source-text');
     if (link) link.href = url;
-    if (text) text.textContent = 'urfd-ng' + (ver ? ' ' + ver : '') + ' on GitHub';
+    if (text) text.textContent = 'M5LEE/urfd-ng' + (ver ? ' ' + ver : '') + ' on GitHub';
     var motd = String(d.motd || '').trim();
     $('motd').hidden = !motd;
     $('motd-text').textContent = motd;
